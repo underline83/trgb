@@ -44,6 +44,11 @@ export default function EtichetteCliente({ pren }) {
       {pren.reminder_stato === "aperta" && (
         <Tooltip label="WhatsApp aperto per la riconferma, ma il messaggio non risulta mandato"><span className="text-amber-600 text-xs">?💬</span></Tooltip>
       )}
+      {pren.menu_nome && (
+        <Tooltip label="Menù particolare scelto in prenotazione">
+          <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-semibold rounded-full whitespace-nowrap">🍽️ {pren.menu_nome}</span>
+        </Tooltip>
+      )}
       {pren.menu_evento && (
         <Tooltip label="Evento confermato: menù nella riga aperta"><span className="text-xs">🍽️</span></Tooltip>
       )}

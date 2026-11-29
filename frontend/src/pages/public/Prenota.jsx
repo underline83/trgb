@@ -1,4 +1,4 @@
-// @version: v2.0 — veste del sito (EB Garamond + Courier Prime serviti da TRGB, carta/inchiostro/ottone), 6 lingue, solo orari liberi + lista d'attesa, titolo facoltativo, giorni pieni apribili per la lista (2026-11-28, Prenotazioni fase 3, proposta A); v1.3 — mesi senza limite di anticipo (2026-11-27); v1.2 — PrenotaIncorporata: il widget dentro altre pagine pubbliche (gift card /regalo), con nota precompilata (2026-10-25); v1.1 — indirizzo dedicato prenota.<dominio>: API sullo stesso indirizzo (/api/public/prenota); v1.0 — prenotazioni dal sito (2026-10-20, mig 205)
+// @version: v2.1 — menù particolare del giorno: «solo questo menù» (si vede tutto e si conferma) o «menù o carta» (2026-11-29); v2.0 — veste del sito (EB Garamond + Courier Prime serviti da TRGB, carta/inchiostro/ottone), 6 lingue, solo orari liberi + lista d'attesa, titolo facoltativo, giorni pieni apribili per la lista (2026-11-28, Prenotazioni fase 3, proposta A); v1.3 — mesi senza limite di anticipo (2026-11-27); v1.2 — PrenotaIncorporata: il widget dentro altre pagine pubbliche (gift card /regalo), con nota precompilata (2026-10-25); v1.1 — indirizzo dedicato prenota.<dominio>: API sullo stesso indirizzo (/api/public/prenota); v1.0 — prenotazioni dal sito (2026-10-20, mig 205)
 // Modulo: prenotazioni — [core]
 // Pagina pubblica /prenota (anche dentro il sito in iframe) e /prenota/annulla/:token.
 // Senza login: usa fetch diretto. Se nel browser c'è il token di un admin lo manda,
@@ -30,6 +30,9 @@ const T = {
     attesaInfo: "Scegli l'ora che preferisci: se si libera un posto ti contattiamo noi. Il tavolo non è ancora tuo.",
     attesaPieno: "Questo giorno è al completo. Puoi metterti in lista d'attesa:",
     torna: "Torna agli orari liberi",
+    menuTitolo: "Il menù", menuSolo: "In questa data è possibile scegliere solo questo menù.", menuConferma: "Confermo il menù",
+    menuConfermato: "Menù confermato", menuScegli: "Menù o alla carta?", menuCarta: "Alla carta", menuCartaNota: "scegli al tavolo",
+    menuVedi: "vedi tutte le portate", menuNascondi: "nascondi le portate", aPersona: "a persona", vino: "vino escluso / incluso",
     fattoTitolo: "Prenotazione confermata", fattoTesto: "Ti abbiamo mandato un'email di conferma. Ci vediamo",
     richiestaTitolo: "Richiesta inviata", richiestaTesto: "Ti abbiamo mandato un'email: ti confermiamo noi la prenotazione per",
     attesaTitolo: "Sei in lista d'attesa", attesaTesto: "Ti abbiamo mandato un'email. Se si libera un posto ti contattiamo noi per",
@@ -38,7 +41,7 @@ const T = {
       nome: "Scrivi nome e cognome.", telefono: "Il numero di telefono non sembra giusto.", email: "L'indirizzo email non sembra giusto.",
       privacy: "Serve il consenso per gestire la prenotazione.", occupato: "Quell'orario si è appena riempito: scegline un altro.",
       gruppo: "Per gruppi così numerosi chiamaci.", chiuso: "In quel giorno siamo chiusi.", troppe: "Troppi tentativi: riprova fra qualche minuto.",
-      generico: "Qualcosa non ha funzionato. Riprova.", rete: "Connessione assente. Riprova.",
+      menu: "Conferma il menù (o scegli la carta) per prenotare.", generico: "Qualcosa non ha funzionato. Riprova.", rete: "Connessione assente. Riprova.",
     },
     nonAttive: "Le prenotazioni online non sono ancora attive.", chiamaci: (tel) => (tel ? `Chiamaci al ${tel}.` : ""),
     anteprima: "Anteprima: le prenotazioni online non sono attive, la vedi solo tu perché sei entrato nel gestionale.",
@@ -66,6 +69,9 @@ const T = {
     attesaInfo: "Choose the time you prefer: if a table becomes free we will get in touch. The table is not yours yet.",
     attesaPieno: "This day is fully booked. You can join the waiting list:",
     torna: "Back to available times",
+    menuTitolo: "The menu", menuSolo: "On this date only this menu is available.", menuConferma: "I confirm the menu",
+    menuConfermato: "Menu confirmed", menuScegli: "Set menu or à la carte?", menuCarta: "À la carte", menuCartaNota: "choose at the table",
+    menuVedi: "see all courses", menuNascondi: "hide the courses", aPersona: "per person", vino: "wine excluded / included",
     fattoTitolo: "Booking confirmed", fattoTesto: "We have sent you a confirmation email. See you",
     richiestaTitolo: "Request sent", richiestaTesto: "We have sent you an email: we will confirm your booking for",
     attesaTitolo: "You are on the waiting list", attesaTesto: "We have sent you an email. If a table becomes free we will get in touch about",
@@ -74,7 +80,7 @@ const T = {
       nome: "Please enter first and last name.", telefono: "The phone number does not look right.", email: "The email address does not look right.",
       privacy: "We need your consent to manage the booking.", occupato: "That time has just filled up: please choose another.",
       gruppo: "For large groups please call us.", chiuso: "We are closed on that day.", troppe: "Too many attempts: please try again in a few minutes.",
-      generico: "Something went wrong. Please try again.", rete: "No connection. Please try again.",
+      menu: "Please confirm the menu (or choose à la carte) to book.", generico: "Something went wrong. Please try again.", rete: "No connection. Please try again.",
     },
     nonAttive: "Online booking is not available yet.", chiamaci: (tel) => (tel ? `Call us on ${tel}.` : ""),
     anteprima: "Preview: online booking is not active, only you can see it because you are logged in.",
@@ -102,6 +108,9 @@ const T = {
     attesaInfo: "Choisissez l'heure qui vous convient : si une table se libère, nous vous contactons. La table n'est pas encore à vous.",
     attesaPieno: "Ce jour est complet. Vous pouvez vous inscrire sur la liste d'attente :",
     torna: "Revenir aux horaires disponibles",
+    menuTitolo: "Le menu", menuSolo: "À cette date, seul ce menu est proposé.", menuConferma: "Je confirme le menu",
+    menuConfermato: "Menu confirmé", menuScegli: "Menu ou à la carte ?", menuCarta: "À la carte", menuCartaNota: "à choisir à table",
+    menuVedi: "voir tous les plats", menuNascondi: "masquer les plats", aPersona: "par personne", vino: "vin non compris / compris",
     fattoTitolo: "Réservation confirmée", fattoTesto: "Nous vous avons envoyé un e-mail de confirmation. À bientôt,",
     richiestaTitolo: "Demande envoyée", richiestaTesto: "Nous vous avons envoyé un e-mail : nous vous confirmerons la réservation pour",
     attesaTitolo: "Vous êtes sur la liste d'attente", attesaTesto: "Nous vous avons envoyé un e-mail. Si une table se libère, nous vous contactons pour",
@@ -110,7 +119,7 @@ const T = {
       nome: "Indiquez votre prénom et votre nom.", telefono: "Le numéro de téléphone ne semble pas correct.", email: "L'adresse e-mail ne semble pas correcte.",
       privacy: "Votre accord est nécessaire pour gérer la réservation.", occupato: "Cet horaire vient d'être complet : choisissez-en un autre.",
       gruppo: "Pour les groupes aussi nombreux, appelez-nous.", chiuso: "Nous sommes fermés ce jour-là.", troppe: "Trop de tentatives : réessayez dans quelques minutes.",
-      generico: "Une erreur est survenue. Réessayez.", rete: "Pas de connexion. Réessayez.",
+      menu: "Confirmez le menu (ou choisissez la carte) pour réserver.", generico: "Une erreur est survenue. Réessayez.", rete: "Pas de connexion. Réessayez.",
     },
     nonAttive: "La réservation en ligne n'est pas encore disponible.", chiamaci: (tel) => (tel ? `Appelez-nous au ${tel}.` : ""),
     anteprima: "Aperçu : la réservation en ligne n'est pas active.",
@@ -138,6 +147,9 @@ const T = {
     attesaInfo: "Wählen Sie Ihre Wunschzeit: Wird ein Tisch frei, melden wir uns. Der Tisch ist noch nicht für Sie reserviert.",
     attesaPieno: "Dieser Tag ist ausgebucht. Sie können sich auf die Warteliste setzen:",
     torna: "Zurück zu den freien Zeiten",
+    menuTitolo: "Das Menü", menuSolo: "An diesem Datum gibt es nur dieses Menü.", menuConferma: "Menü bestätigen",
+    menuConfermato: "Menü bestätigt", menuScegli: "Menü oder à la carte?", menuCarta: "À la carte", menuCartaNota: "Auswahl am Tisch",
+    menuVedi: "alle Gänge anzeigen", menuNascondi: "Gänge ausblenden", aPersona: "pro Person", vino: "ohne / mit Wein",
     fattoTitolo: "Reservierung bestätigt", fattoTesto: "Wir haben Ihnen eine Bestätigung per E-Mail geschickt. Bis",
     richiestaTitolo: "Anfrage gesendet", richiestaTesto: "Wir haben Ihnen eine E-Mail geschickt: Wir bestätigen Ihre Reservierung für",
     attesaTitolo: "Sie stehen auf der Warteliste", attesaTesto: "Wir haben Ihnen eine E-Mail geschickt. Wird ein Tisch frei, melden wir uns wegen",
@@ -146,7 +158,7 @@ const T = {
       nome: "Bitte Vor- und Nachnamen angeben.", telefono: "Die Telefonnummer scheint nicht zu stimmen.", email: "Die E-Mail-Adresse scheint nicht zu stimmen.",
       privacy: "Wir benötigen Ihre Zustimmung, um die Reservierung zu bearbeiten.", occupato: "Diese Uhrzeit ist gerade ausgebucht: Bitte wählen Sie eine andere.",
       gruppo: "Für so große Gruppen rufen Sie uns bitte an.", chiuso: "An diesem Tag haben wir geschlossen.", troppe: "Zu viele Versuche: Bitte in ein paar Minuten erneut versuchen.",
-      generico: "Etwas ist schiefgelaufen. Bitte erneut versuchen.", rete: "Keine Verbindung. Bitte erneut versuchen.",
+      menu: "Bitte bestätigen Sie das Menü (oder wählen Sie à la carte).", generico: "Etwas ist schiefgelaufen. Bitte erneut versuchen.", rete: "Keine Verbindung. Bitte erneut versuchen.",
     },
     nonAttive: "Online-Reservierungen sind noch nicht möglich.", chiamaci: (tel) => (tel ? `Rufen Sie uns an: ${tel}.` : ""),
     anteprima: "Vorschau: Online-Reservierungen sind nicht aktiv.",
@@ -174,6 +186,9 @@ const T = {
     attesaInfo: "Elige la hora que prefieras: si se libera una mesa te avisamos. La mesa todavía no es tuya.",
     attesaPieno: "Este día está completo. Puedes apuntarte en la lista de espera:",
     torna: "Volver a las horas libres",
+    menuTitolo: "El menú", menuSolo: "En esta fecha solo se puede elegir este menú.", menuConferma: "Confirmo el menú",
+    menuConfermato: "Menú confirmado", menuScegli: "¿Menú o a la carta?", menuCarta: "A la carta", menuCartaNota: "se elige en la mesa",
+    menuVedi: "ver todos los platos", menuNascondi: "ocultar los platos", aPersona: "por persona", vino: "vino no incluido / incluido",
     fattoTitolo: "Reserva confirmada", fattoTesto: "Te hemos enviado un correo de confirmación. Nos vemos el",
     richiestaTitolo: "Solicitud enviada", richiestaTesto: "Te hemos enviado un correo: te confirmaremos la reserva para el",
     attesaTitolo: "Estás en la lista de espera", attesaTesto: "Te hemos enviado un correo. Si se libera una mesa te avisamos para el",
@@ -182,7 +197,7 @@ const T = {
       nome: "Escribe nombre y apellido.", telefono: "El número de teléfono no parece correcto.", email: "La dirección de correo no parece correcta.",
       privacy: "Necesitamos tu consentimiento para gestionar la reserva.", occupato: "Esa hora acaba de llenarse: elige otra.",
       gruppo: "Para grupos tan numerosos llámanos.", chiuso: "Ese día estamos cerrados.", troppe: "Demasiados intentos: inténtalo de nuevo en unos minutos.",
-      generico: "Algo no ha funcionado. Inténtalo de nuevo.", rete: "Sin conexión. Inténtalo de nuevo.",
+      menu: "Confirma el menú (o elige la carta) para reservar.", generico: "Algo no ha funcionado. Inténtalo de nuevo.", rete: "Sin conexión. Inténtalo de nuevo.",
     },
     nonAttive: "Las reservas en línea todavía no están disponibles.", chiamaci: (tel) => (tel ? `Llámanos al ${tel}.` : ""),
     anteprima: "Vista previa: las reservas en línea no están activas.",
@@ -210,6 +225,9 @@ const T = {
     attesaInfo: "Оберіть зручний час: якщо звільниться столик, ми з вами зв'яжемося. Столик ще не заброньований.",
     attesaPieno: "На цей день місць немає. Ви можете стати в лист очікування:",
     torna: "Повернутися до вільного часу",
+    menuTitolo: "Меню", menuSolo: "Цього дня можна обрати лише це меню.", menuConferma: "Підтверджую меню",
+    menuConfermato: "Меню підтверджено", menuScegli: "Меню чи à la carte?", menuCarta: "À la carte", menuCartaNota: "оберете за столом",
+    menuVedi: "показати всі страви", menuNascondi: "сховати страви", aPersona: "з особи", vino: "без вина / з вином",
     fattoTitolo: "Бронювання підтверджено", fattoTesto: "Ми надіслали вам підтвердження на ел. пошту. Чекаємо на вас",
     richiestaTitolo: "Запит надіслано", richiestaTesto: "Ми надіслали вам лист: ми підтвердимо бронювання на",
     attesaTitolo: "Ви в листі очікування", attesaTesto: "Ми надіслали вам лист. Якщо звільниться столик, ми зв'яжемося з вами щодо",
@@ -218,7 +236,7 @@ const T = {
       nome: "Вкажіть ім'я та прізвище.", telefono: "Номер телефону виглядає неправильно.", email: "Адреса ел. пошти виглядає неправильно.",
       privacy: "Потрібна ваша згода для оформлення бронювання.", occupato: "Цей час щойно зайняли: оберіть інший.",
       gruppo: "Для таких великих груп зателефонуйте нам.", chiuso: "Цього дня ми зачинені.", troppe: "Забагато спроб: спробуйте за кілька хвилин.",
-      generico: "Щось пішло не так. Спробуйте ще раз.", rete: "Немає з'єднання. Спробуйте ще раз.",
+      menu: "Підтвердіть меню (або оберіть à la carte), щоб забронювати.", generico: "Щось пішло не так. Спробуйте ще раз.", rete: "Немає з'єднання. Спробуйте ще раз.",
     },
     nonAttive: "Онлайн-бронювання поки недоступне.", chiamaci: (tel) => (tel ? `Зателефонуйте нам: ${tel}.` : ""),
     anteprima: "Попередній перегляд: онлайн-бронювання не активне.",
@@ -359,6 +377,8 @@ function Prenotazione({ notaIniziale = "" }) {
   const [orari, setOrari] = useState(null);
   const [ora, setOra] = useState(null);
   const [attesa, setAttesa] = useState(false);   // il cliente ha scelto la lista d'attesa
+  const [menuScelta, setMenuScelta] = useState(null);   // menù particolare: "menu" | "carta" (2026-11-29)
+  const [vediPortate, setVediPortate] = useState(false);
   const vuoto = { titolo: "", nome: "", cognome: "", telefono: "", email: "", occasione: "", allergie: "", note: notaIniziale, privacy: false, sito_web: "" };
   const [f, setF] = useState(vuoto);
   const [errore, setErrore] = useState(null);
@@ -392,16 +412,22 @@ function Prenotazione({ notaIniziale = "" }) {
     chiama(`/orari?data=${data}&pax=${pax}`).then((r) => r.json()).then(setOrari).catch(() => setOrari({ turni: [] }));
   }, [data, pax, gruppoGrande]);
   useEffect(() => { setOra(null); setAttesa(false); caricaOrari(); }, [caricaOrari]);
+  useEffect(() => { setMenuScelta(null); setVediPortate(false); }, [data, ora]);
 
   // Solo gli orari liberi; gli altri del turno (attesa=true) per la lista d'attesa
   const turni = useMemo(() => (orari?.turni || []).map((tu) => ({
     turno: tu.turno,
+    menu: tu.menu || null,
     liberi: tu.orari.filter((o) => o.libero),
     attesa: tu.orari.filter((o) => !o.libero && o.attesa),
   })), [orari]);
   const nLiberi = turni.reduce((s, tu) => s + tu.liberi.length, 0);
   const nAttesa = turni.reduce((s, tu) => s + tu.attesa.length, 0);
   const inAttesa = attesa || (orari && nLiberi === 0 && nAttesa > 0);
+  // Il menù particolare del turno dell'ora scelta: «solo questo menù» o «menù o carta»
+  const menuInfo = (ora && turni.find((tu) => [...tu.liberi, ...tu.attesa].some((o) => o.ora === ora))?.menu) || null;
+  const euro = (x) => Number(x).toLocaleString(t.locale, { maximumFractionDigits: 2 });
+  const prezzoMenu = (p) => (p?.persona != null ? `${euro(p.persona)} € ${t.aPersona}` : p ? `${euro(p.senza_vino)} / ${euro(p.con_vino)} € ${t.aPersona} (${t.vino})` : "");
 
   const invia = async () => {
     setErrore(null);
@@ -410,7 +436,8 @@ function Prenotazione({ notaIniziale = "" }) {
       const r = await chiama("", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...f, titolo: f.titolo || null, data, ora, pax, lingua, lista_attesa: !!inAttesa, aperto_ms: Date.now() - aperto.current }),
+        body: JSON.stringify({ ...f, titolo: f.titolo || null, data, ora, pax, lingua, lista_attesa: !!inAttesa,
+          menu_scelta: menuInfo ? menuScelta : null, aperto_ms: Date.now() - aperto.current }),
       });
       const d = await r.json();
       if (r.ok) { setFatto(d); return; }
@@ -532,9 +559,49 @@ function Prenotazione({ notaIniziale = "" }) {
         </section>
       )}
 
-      {!gruppoGrande && data && ora && (
+      {!gruppoGrande && data && ora && menuInfo && (
+        <section className="space-y-3">
+          <div className="tp-mono text-xs">4 · {menuInfo.modo === "solo" ? t.menuTitolo : t.menuScegli}</div>
+          {menuInfo.modo === "solo" && <p className="text-lg">{t.menuSolo}</p>}
+          {menuInfo.modo === "scelta" && (
+            <div className="grid grid-cols-2 gap-2">
+              <button className={`tp-btn text-left ${menuScelta === "menu" ? "on" : ""}`} style={{ padding: ".7rem" }} onClick={() => setMenuScelta("menu")}>
+                <span className="block" style={{ fontFamily: "'EB Garamond', Georgia, serif", fontSize: "1.1rem", textTransform: "none" }}>{menuInfo.menu.nome}</span>
+                <span className="block text-xs">{prezzoMenu(menuInfo.menu.prezzo)}</span>
+              </button>
+              <button className={`tp-btn text-left ${menuScelta === "carta" ? "on" : ""}`} style={{ padding: ".7rem" }} onClick={() => setMenuScelta("carta")}>
+                <span className="block" style={{ fontFamily: "'EB Garamond', Georgia, serif", fontSize: "1.1rem", textTransform: "none" }}>{t.menuCarta}</span>
+                <span className="block text-xs">{t.menuCartaNota}</span>
+              </button>
+            </div>
+          )}
+          {(menuInfo.modo === "solo" || vediPortate || menuScelta === "menu") ? (
+            <div className="p-3" style={{ border: "1px solid #d8d0c4", background: "#fff" }}>
+              <div className="text-xl">{menuInfo.menu.nome}</div>
+              <div className="tp-mono text-xs mb-2">{prezzoMenu(menuInfo.menu.prezzo)}</div>
+              {menuInfo.menu.descrizione && <p className="text-base italic mb-2">{menuInfo.menu.descrizione}</p>}
+              {menuInfo.menu.portate.map((x, i, arr) => (
+                <div key={i}>
+                  {x.categoria && x.categoria !== arr[i - 1]?.categoria && <div className="tp-mono text-[10px] mt-2">{x.categoria}</div>}
+                  <div className="text-lg leading-snug">{x.nome}</div>
+                  {x.descrizione && <div className="text-sm tp-nota">{x.descrizione}</div>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            menuInfo.modo === "scelta" && <button className="tp-link text-base" onClick={() => setVediPortate(true)}>{t.menuVedi}</button>
+          )}
+          {menuInfo.modo === "solo" && (
+            menuScelta === "menu"
+              ? <div className="text-lg">✓ {t.menuConfermato}</div>
+              : <button className="tp-go" onClick={() => setMenuScelta("menu")}>{t.menuConferma}</button>
+          )}
+        </section>
+      )}
+
+      {!gruppoGrande && data && ora && (!menuInfo || menuScelta) && (
         <section className="space-y-4">
-          <div className="tp-mono text-xs">4 · {t.dati}</div>
+          <div className="tp-mono text-xs">{menuInfo ? 5 : 4} · {t.dati}</div>
           <div className="flex gap-2">
             {t.sig.map(([v, l]) => (
               <button key={v} type="button" className={`tp-btn ${f.titolo === v ? "on" : ""}`}
@@ -560,7 +627,7 @@ function Prenotazione({ notaIniziale = "" }) {
             <input type="checkbox" className="mt-1.5" checked={f.privacy} onChange={(e) => setF({ ...f, privacy: e.target.checked })} />
             <span>{t.privacy}</span>
           </label>
-          <div className="text-lg">{dataLunga(data)} {t.alle} {ora} · {t.pers(pax)}</div>
+          <div className="text-lg">{dataLunga(data)} {t.alle} {ora} · {t.pers(pax)}{menuInfo && menuScelta ? ` · ${menuScelta === "menu" ? menuInfo.menu.nome : t.menuCarta}` : ""}</div>
           {errore && <div className="text-base" style={{ color: "#a3261b" }}>{errore}</div>}
           <button className="tp-go" disabled={!datiOk || invio} onClick={invia}>
             {invio ? t.invio : inAttesa ? t.attesaBtn : richiesta ? t.richiedi : t.prenota}

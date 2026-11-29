@@ -29,6 +29,12 @@ from app.services import prenotazioni_online_auto_service as online_auto  # noqa
 from app.services import prenotazioni_doppioni_service as doppioni_srv  # noqa: E402
 from app.services import thefork_invio_service as invio  # noqa: E402
 from app.services import thefork_service as tf  # noqa: E402
+from app.services import prenotazioni_menu_service as menu_srv  # noqa: E402
+
+MENU_NATALE = {"id": 6, "nome": "Menù di Natale", "descrizione": None, "pricing_mode": "corpo", "prezzo_persona": 80.0,
+               "prezzo_corpo": 80.0, "sconto": 0, "doppio_prezzo": 0,
+               "righe": [{"category_name": "Antipasti", "name": "Vitello tonnato", "description": None},
+                         {"category_name": "Primi", "name": "Casoncelli", "description": "burro e salvia"}]}
 
 DOMANI = (date.today() + timedelta(days=1)).isoformat()
 ORE = ["19:30", "20:00", "20:30", "21:00"]
@@ -44,9 +50,11 @@ CREATE TABLE clienti_prenotazioni (id INTEGER PRIMARY KEY, cliente_id INTEGER, t
     nota_ristorante TEXT, nota_cliente TEXT, allergie_segnalate TEXT, tavolo_esterno INTEGER, seggioloni TEXT,
     data_prenotazione TEXT, prenotato_da TEXT, turno TEXT, fonte TEXT, creato_da TEXT,
     token_cancellazione TEXT, tenuto_fino_al TEXT, persona_nome TEXT, durata_min INTEGER,
-    nome_ospite TEXT, cognome_ospite TEXT, updated_at TEXT,
+    nome_ospite TEXT, cognome_ospite TEXT, updated_at TEXT, menu_template_id INTEGER, menu_nome TEXT,
     thefork_invio TEXT, thefork_invio_nota TEXT, thefork_invio_at TEXT);
 CREATE TABLE prenotazioni_config (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL, descrizione TEXT);
+CREATE TABLE prenotazioni_menu_giorni (id INTEGER PRIMARY KEY, data TEXT, turno TEXT, menu_id INTEGER, modo TEXT,
+    note TEXT, creato_da TEXT, created_at TEXT, updated_at TEXT, UNIQUE (data, turno));
 INSERT INTO prenotazioni_config VALUES ('thefork_invio_attivo','1',''),
     ('thefork_email_servizio','casella+{numero}@esempio.it',''), ('thefork_titolo_predefinito','mx',''),
     ('widget_max_automatica','6',''), ('widget_max_richiesta','35',''), ('soglia_pranzo_cena','15:00',''),
@@ -72,6 +80,7 @@ class Base(unittest.TestCase):
         c.close()
         for m in (ins, sito, invio, stati_srv):
             m.get_clienti_conn = conn
+        menu_srv._libreria = lambda menu_id: dict(MENU_NATALE) if int(menu_id) == 6 else None
         stati_srv.svuota_cache()
         invio._cache_modello["quando"] = 0.0
 
@@ -328,6 +337,61 @@ class OrariDelGiorno(unittest.TestCase):
         self.assertEqual(f.slot_del_giorno(cfg, "cena", "2026-12-04"), ["19:30", "22:00"])            # venerdì
         self.assertEqual(f.slot_del_giorno(cfg, "cena", None), ["19:30", "22:00"])
         self.assertEqual(f.slot_del_giorno({"slot_cena": '["20:00"]', "slot_cena_giorni": "rotto"}, "cena", "2026-12-05"), ["20:00"])
+
+
+class MenuParticolari(Base):
+    """Marco 29/11: «solo questo menù» (si conferma) oppure «menù o carta»."""
+    def metti(self, modo):
+        c = self.conn()
+        menu_srv.salva(c, DOMANI, "cena", 6, modo, None, "paolo")
+        c.close()
+
+    def test_orari_portano_il_menu(self):
+        self.metti("solo")
+        c = self.conn()
+        o = sito.orari(c, DOMANI, 2)
+        c.close()
+        m = o["turni"][0]["menu"]
+        self.assertEqual((m["modo"], m["menu"]["nome"], m["menu"]["prezzo"]), ("solo", "Menù di Natale", {"persona": 80.0}))
+        self.assertEqual([x["nome"] for x in m["menu"]["portate"]], ["Vitello tonnato", "Casoncelli"])
+
+    def test_solo_menu_va_confermato(self):
+        self.metti("solo")
+        with self.assertRaises(ins.Rifiutata) as e:
+            self.dal_sito()
+        self.assertEqual((e.exception.codice, e.exception.http), ("menu", 400))
+        r = self.dal_sito(menu_scelta="menu")
+        p = self.riga(r["id"])
+        self.assertEqual((p["menu_template_id"], p["menu_nome"]), (6, "Menù di Natale"))
+        self.assertIn("Menù: Menù di Natale", self.chiamate[-1][2]["restaurantNote"])
+
+    def test_menu_o_carta(self):
+        self.metti("scelta")
+        with self.assertRaises(ins.Rifiutata):
+            self.dal_sito()
+        r = self.dal_sito(menu_scelta="carta")
+        self.assertIsNone(self.riga(r["id"])["menu_nome"])
+        r = self.dal_sito(menu_scelta="menu")
+        self.assertEqual(self.riga(r["id"])["menu_nome"], "Menù di Natale")
+
+    def test_operatore_avvisato_ma_salva(self):
+        self.metti("solo")
+        r = self.dal_form()                                  # senza scelta: col «solo» vale il menù
+        self.assertEqual(self.riga(r["id"])["menu_nome"], "Menù di Natale")
+        r = self.dal_form(menu_scelta="carta")
+        self.assertIn("menu_solo", [a["codice"] for a in r["avvisi"]])
+        self.assertIsNone(self.riga(r["id"])["menu_nome"])
+
+    def test_giorno_normale_nessun_menu(self):
+        r = self.dal_sito(menu_scelta="menu")                # la scelta senza menù del giorno non conta
+        self.assertIsNone(self.riga(r["id"])["menu_nome"])
+
+    def test_email_col_menu(self):
+        sito._nome_locale = lambda: "Osteria"
+        p = {"nome": "Ana", "data_pasto": "2026-12-13", "ora_pasto": "20:00:00", "pax": 2, "lingua": "de_DE",
+             "menu_nome": "Menù di Natale", "menu_prezzo": "80 €"}
+        _, corpo = sito.componi("conferma", p, {})
+        self.assertIn("Menü: Menù di Natale, 80 € pro Person.", corpo)
 
 
 if __name__ == "__main__":

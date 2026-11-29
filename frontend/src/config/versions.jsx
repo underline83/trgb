@@ -946,7 +946,11 @@ const MODULE_VERSIONS = {
     //   ovunque (fasce: sito, motore, vendita online, Servizio; form; timeline). Marco: sera dalle 19:30, sabato anche 19:15.
     // 2.69 (2026-11-29): stress test del form (claude/stress_prenotazioni.py su copia dei dati): dalla pagina pubblica
     //   0 o meno persone davano errore 500, ora 400; ogni rifiuto del percorso unico è un 4xx.
-    version: "2.69",
+    // 2.70 (2026-11-29): MENÙ PARTICOLARI (mig 259) — in Impostazioni una data e un turno con un menù della libreria dei
+    //   preventivi: «solo questo menù» (sul sito si vede tutto col prezzo e si conferma) o «menù o carta» (si sceglie).
+    //   Stesso controllo nel form (avviso, l'operatore può salvare alla carta). La prenotazione porta il menù (etichetta
+    //   🍽️ in Servizio e Planning, nota a TheFork, riga nell'email nelle 6 lingue). Portate in italiano (Marco: proposta A).
+    version: "2.70",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1121,6 +1125,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.22 (2026-11-29): mig 259 — prenotazioni_menu_giorni + clienti_prenotazioni.menu_template_id / menu_nome (menù particolari).
     // 6.21 (2026-11-28): mig 257 — clienti_prenotazioni.pax_thefork (ultime persone dette da TheFork); mig 258 — prenotazioni_config.secondo_turno_cena.
     // 6.20 (2026-11-28): mig 256 — clienti_prenotazioni.ora_thefork (ora mandata a TheFork se quella vera è già passata); mig 255 (email di servizio col numero).
     // 6.19 (2026-11-27): mig 254 — clienti_prenotazioni.stato_thefork (ultimo stato detto da TheFork).
@@ -1320,7 +1325,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.21",
+    version: "6.22",
     label: "Sistema",
     status: "stabile",
     color: "green",

@@ -188,6 +188,7 @@ def crea(dati: Dict[str, Any]) -> Dict[str, Any]:
         "lingua": dati.get("lingua") or "it", "titolo": titolo,
         "nota_cliente": dati.get("note"), "allergie_segnalate": dati.get("allergie"),
         "occasione": dati.get("occasione"), "lista_attesa": bool(dati.get("lista_attesa")),
+        "menu_scelta": dati.get("menu_scelta"),
     }, ins.CLIENTE)
     return {"id": r["id"], "stato": r["stato"], "token": r["token"], "data": r["data"], "ora": r["ora"],
             "pax": r["pax"], "cliente_nuovo": r["cliente_nuovo"]}
@@ -358,6 +359,7 @@ TESTI = {
         "telefono": "Per qualsiasi cosa chiamaci al {tel}.",
         "tel_frase": " Se vuoi, chiamaci al {tel} per trovare un'altra soluzione.",
         "firma": "A presto,\n{locale}",
+        "menu": "Menù: {nome}, {prezzo} a persona.",
     },
     "en": {
         "conferma": ("Your booking is confirmed", "Hi {nome},\n\nwe look forward to seeing you on {quando} at {ora}, {pax}.\n"),
@@ -372,6 +374,7 @@ TESTI = {
         "telefono": "For anything else call us on {tel}.",
         "tel_frase": " If you like, call us on {tel} and we will find another solution.",
         "firma": "See you soon,\n{locale}",
+        "menu": "Menu: {nome}, {prezzo} per person.",
     },
     "fr": {
         "conferma": ("Votre réservation est confirmée", "Bonjour {nome},\n\nnous vous attendons le {quando} à {ora}, {pax}.\n"),
@@ -386,6 +389,7 @@ TESTI = {
         "telefono": "Pour toute question, appelez-nous au {tel}.",
         "tel_frase": " Si vous le souhaitez, appelez-nous au {tel} pour trouver une autre solution.",
         "firma": "À bientôt,\n{locale}",
+        "menu": "Menu : {nome}, {prezzo} par personne.",
     },
     "de": {
         "conferma": ("Ihre Reservierung ist bestätigt", "Guten Tag {nome},\n\nwir erwarten Sie am {quando} um {ora} Uhr, {pax}.\n"),
@@ -400,6 +404,7 @@ TESTI = {
         "telefono": "Bei Fragen erreichen Sie uns unter {tel}.",
         "tel_frase": " Wenn Sie möchten, rufen Sie uns unter {tel} an, dann finden wir eine andere Lösung.",
         "firma": "Bis bald,\n{locale}",
+        "menu": "Menü: {nome}, {prezzo} pro Person.",
     },
     "es": {
         "conferma": ("Tu reserva está confirmada", "Hola {nome}:\n\nte esperamos el {quando} a las {ora}, {pax}.\n"),
@@ -414,6 +419,7 @@ TESTI = {
         "telefono": "Para cualquier cosa, llámanos al {tel}.",
         "tel_frase": " Si quieres, llámanos al {tel} y buscamos otra solución.",
         "firma": "Hasta pronto,\n{locale}",
+        "menu": "Menú: {nome}, {prezzo} por persona.",
     },
     "uk": {
         "conferma": ("Ваше бронювання підтверджено", "Вітаємо, {nome}!\n\nЧекаємо на вас {quando} о {ora}, {pax}.\n"),
@@ -428,6 +434,7 @@ TESTI = {
         "telefono": "З будь-яких питань телефонуйте нам: {tel}.",
         "tel_frase": " Якщо бажаєте, зателефонуйте нам ({tel}), і ми знайдемо інше рішення.",
         "firma": "До зустрічі,\n{locale}",
+        "menu": "Меню: {nome}, {prezzo} з особи.",
     },
 }
 
@@ -444,6 +451,11 @@ def componi(tipo: str, p: Dict[str, Any], rg: Dict[str, Any]) -> Tuple[str, str]
         tel_frase=T["tel_frase"].format(tel=tel) if tel else "",
     )
     righe = [corpo]
+    if p.get("menu_nome") and tipo in ("conferma", "richiesta", "attesa", "accettata", "promemoria"):
+        if p.get("menu_prezzo"):
+            righe.append(T["menu"].format(nome=p["menu_nome"], prezzo=p["menu_prezzo"]))
+        else:   # menù tolto dalla libreria: resta il nome
+            righe.append(f'{T["menu"].split(":")[0]}: {p["menu_nome"]}.')
     if tipo in ("conferma", "richiesta", "attesa", "accettata", "promemoria") and rg.get("url_pubblico") and p.get("token_cancellazione"):
         righe.append(T["annulla"].format(link=f"{rg['url_pubblico']}/prenota/annulla/{p['token_cancellazione']}"))
     if tel and tipo != "rifiutata":
@@ -461,6 +473,7 @@ def invia_email_cliente(pid: int, tipo: str, forza: bool = False) -> Dict[str, A
             return {"saltata": "email disattivate"}
         p = conn.execute("""
             SELECT p.id, p.data_pasto, p.ora_pasto, p.pax, p.stato, p.token_cancellazione,
+                   p.menu_nome, p.menu_template_id,
                    COALESCE(NULLIF(c.nome,''), p.nome_ospite) AS nome, c.email, c.lingua
             FROM clienti_prenotazioni p LEFT JOIN clienti c ON c.id = p.cliente_id WHERE p.id = ?
         """, (pid,)).fetchone()
@@ -470,7 +483,12 @@ def invia_email_cliente(pid: int, tipo: str, forza: bool = False) -> Dict[str, A
             "SELECT 1 FROM prenotazioni_email_log WHERE prenotazione_id = ? AND tipo = ? AND errore IS NULL", (pid, tipo)
         ).fetchone():
             return {"saltata": "già inviata"}
-        oggetto, corpo = componi(tipo, dict(p), rg)
+        dati_p = dict(p)
+        if dati_p.get("menu_template_id"):   # il prezzo del menù particolare, dalla libreria (2026-11-29)
+            from app.services import prenotazioni_menu_service as menu_srv
+            m = menu_srv._libreria(dati_p["menu_template_id"])
+            dati_p["menu_prezzo"] = menu_srv.prezzo_testo(m) if m else None
+        oggetto, corpo = componi(tipo, dati_p, rg)
         from app.services import email_service
         reply = None
         try:

@@ -285,8 +285,10 @@ def invia(conn, pid: int) -> Dict[str, Any]:
         _segna(conn, pid, "da_mandare", f"{_MANCA}{e}: parte appena la scheda è completa")
         return {"stato": "da_mandare", "nota": str(e)}
 
+    menu_p = p["menu_nome"] if "menu_nome" in p.keys() else None   # menù particolare del giorno (mig 259)
     nota_r = " · ".join(x for x in (
-        (f"A nome {p['persona_nome']}" if p["persona_nome"] else ""), (p["nota_ristorante"] or "").strip()) if x)
+        (f"A nome {p['persona_nome']}" if p["persona_nome"] else ""), (f"Menù: {menu_p}" if menu_p else ""),
+        (p["nota_ristorante"] or "").strip()) if x)
     try:
         with tf._lock_elabora:   # la sincronizzazione non deve vedere la prenotazione prima che la riga abbia il suo codice
             ora_tf = _ora_per_thefork(p["data_pasto"], p["ora_pasto"])

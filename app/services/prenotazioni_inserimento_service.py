@@ -1,4 +1,4 @@
-# @version: v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
+# @version: v1.1 (2026-11-29) — passo «menù particolare» (solo menù / menù o carta); v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
 # -*- coding: utf-8 -*-
 """
 Inserire una prenotazione — Modulo: prenotazioni — [core]
@@ -78,6 +78,7 @@ DESCRIZIONE = {
     "capienza": "supera la capienza del turno",
     "tavolo": "nessun tavolo libero per quel numero di persone",
     "thefork_chiusa": "su TheFork quell'orario non è prenotabile online",
+    "menu_solo": "in questa data c'è solo il menù particolare",
 }
 
 STATI_OPERATORE = ("RECORDED", "OPTION", "WAITLIST")
@@ -288,7 +289,9 @@ def orari(conn, data: str, pax: int, chi: str = CLIENTE, adesso: Optional[dateti
             lista.append({"ora": f["ora"], "libero": libero, "motivi": mot,
                           "attesa": not libero and "chiusa" not in mot and "passata" not in mot})
         if lista:
-            out["turni"].append({"turno": turno, "orari": lista})
+            # menù particolare di quel giorno e turno (2026-11-29): il widget lo mostra dopo l'ora
+            from app.services import prenotazioni_menu_service as menu_srv
+            out["turni"].append({"turno": turno, "orari": lista, "menu": menu_srv.del_turno(conn, data, turno)})
     if not any(o["libero"] for t in out["turni"] for o in t["orari"]):
         out["motivo"] = "pieno"
     return out
@@ -489,6 +492,26 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
                 elif posto["bloccanti"]:
                     raise NonDisponibile("occupato")
 
+            # 3 · menù particolare del giorno (Marco 29/11): «solo questo menù» oppure «menù o carta».
+            # Stesso controllo per tutti; il cliente deve sceglierlo, l'operatore vede l'avviso e decide.
+            from app.services import prenotazioni_menu_service as menu_srv
+            info_menu = menu_srv.del_turno(conn, data, turno)
+            scelta_menu = menu_srv.scelta_valida(info_menu, dati.get("menu_scelta"))
+            avvisi_menu: List[str] = []
+            if info_menu:
+                if chi == CLIENTE:
+                    if info_menu["modo"] == "solo" and scelta_menu != "menu":
+                        raise Rifiutata("menu", "In questa data si prenota solo col menù: va confermato", 400)
+                    if info_menu["modo"] == "scelta" and scelta_menu is None:
+                        raise Rifiutata("menu", "Scegli il menù oppure la carta", 400)
+                else:
+                    if scelta_menu is None and info_menu["modo"] == "solo":
+                        scelta_menu = "menu"
+                    if info_menu["modo"] == "solo" and scelta_menu == "carta":
+                        avvisi_menu.append("menu_solo")
+            menu_id = info_menu["menu"]["id"] if scelta_menu == "menu" else None
+            menu_nome = info_menu["menu"]["nome"] if scelta_menu == "menu" else None
+
             # 4 · cliente
             persona, nota_auto, nuovo = None, None, False
             if chi == CLIENTE:
@@ -509,8 +532,8 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
                     allergie_segnalate, tavolo_esterno, seggioloni,
                     data_prenotazione, prenotato_da, turno, fonte, creato_da,
                     token_cancellazione, tenuto_fino_al, persona_nome, durata_min,
-                    nome_ospite, cognome_ospite
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    nome_ospite, cognome_ospite, menu_template_id, menu_nome
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 cliente_id, data,
                 ora if chi == OPERATORE else f"{ora[:5]}:00",
@@ -530,6 +553,7 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
                 (dati.get("durata_min") or None) if chi == OPERATORE else None,
                 dati.get("nome") if chi == CLIENTE else None,
                 dati.get("cognome") if chi == CLIENTE else None,
+                menu_id, menu_nome,
             ))
             pid = cur.lastrowid
             if chi == OPERATORE and persona and cliente_id:
@@ -564,6 +588,7 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
     return {
         "id": pid, "cliente_id": cliente_id, "cliente_nuovo": nuovo, "stato": stato, "token": token,
         "data": data, "ora": ora[:5], "pax": pax, "turno": turno, "thefork": thefork,
-        "avvisi": [{"codice": m, "testo": DESCRIZIONE.get(m, m)} for m in posto["avvisi"]] if chi == OPERATORE else [],
+        "avvisi": [{"codice": m, "testo": DESCRIZIONE.get(m, m)} for m in posto["avvisi"] + avvisi_menu] if chi == OPERATORE else [],
+        "menu": menu_nome,
         "doppioni": doppi,
     }

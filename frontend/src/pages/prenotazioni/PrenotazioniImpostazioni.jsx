@@ -1,4 +1,4 @@
-// @version: v2.18 — ora del secondo turno di cena (2026-11-28); v2.17 — «Dal sito»: tolti i limiti di anticipo, il sito segue le regole del form (2026-11-27); v2.16 — voce «Editor Tavoli» nella colonna delle sezioni (2026-11-26); v2.15 — TheFork: «TRGB è la fonte» (interruttore dell'invio, email di servizio, titolo) (2026-11-26); v2.14 — prova di creazione: ora, coperti, telefono, fuso, modifica e risposta di TheFork a vista (2026-11-26); v2.13 — TheFork: «Prova a creare una prenotazione» (crea e cancella subito, verifica del permesso) (2026-11-26); v2.12 — «In opzione»: giorni proposti e ruoli degli avvisi (2026-11-13); v2.11 — posti di una prolunga; v2.10 — online automatico (modalità, soglia tavolo, giorni); v2.9 — prolunghe disponibili; v2.8 — sale aperte di default e regole di durata del tavolo (pranzo lungo nel weekend, gruppi tutto il turno); v2.7 — indirizzo dedicato prenota.<dominio>; v2.6 — sezione «Prenotazioni dal sito» (regole, testi, email, codice per il sito); v2.5 — soglia avviso recensioni TheFork; v2.4 — giorno di chiusura con la codifica del backend (0=dom…6=sab, -1=nessuno); v2.3 — soglia «cliente frequente»; sezione TheFork (webhook B2B API: stato, registro eventi, sincronizza)
+// @version: v2.19 — sezione «Menù particolari» (date con menù fisso o menù o carta, mig 259) (2026-11-29); v2.18 — ora del secondo turno di cena (2026-11-28); v2.17 — «Dal sito»: tolti i limiti di anticipo, il sito segue le regole del form (2026-11-27); v2.16 — voce «Editor Tavoli» nella colonna delle sezioni (2026-11-26); v2.15 — TheFork: «TRGB è la fonte» (interruttore dell'invio, email di servizio, titolo) (2026-11-26); v2.14 — prova di creazione: ora, coperti, telefono, fuso, modifica e risposta di TheFork a vista (2026-11-26); v2.13 — TheFork: «Prova a creare una prenotazione» (crea e cancella subito, verifica del permesso) (2026-11-26); v2.12 — «In opzione»: giorni proposti e ruoli degli avvisi (2026-11-13); v2.11 — posti di una prolunga; v2.10 — online automatico (modalità, soglia tavolo, giorni); v2.9 — prolunghe disponibili; v2.8 — sale aperte di default e regole di durata del tavolo (pranzo lungo nel weekend, gruppi tutto il turno); v2.7 — indirizzo dedicato prenota.<dominio>; v2.6 — sezione «Prenotazioni dal sito» (regole, testi, email, codice per il sito); v2.5 — soglia avviso recensioni TheFork; v2.4 — giorno di chiusura con la codifica del backend (0=dom…6=sab, -1=nessuno); v2.3 — soglia «cliente frequente»; sezione TheFork (webhook B2B API: stato, registro eventi, sincronizza)
 // Modulo: prenotazioni
 // Impostazioni Prenotazioni — sidebar sinistra + sezioni (capienza, slot, template, widget, TheFork)
 import React, { useState, useEffect } from "react";
@@ -12,6 +12,7 @@ import { Btn, EmptyState, StatusBadge } from "../../components/ui";
 const SECTIONS = [
   { key: "capienza", label: "Capienza & Turni", icon: "🪑", desc: "Coperti max, soglia turni, chiusura" },
   { key: "slot",     label: "Slot Orari",       icon: "🕐", desc: "Orari prenotabili pranzo e cena" },
+  { key: "menu",     label: "Menù particolari", icon: "🍽️", desc: "Date con un menù fisso, o menù oppure carta" },
   { key: "template", label: "Template Messaggi", icon: "💬", desc: "WhatsApp conferma e reminder" },
   { key: "widget",   label: "Dal sito",          icon: "🌐", desc: "Prenotazioni dal sito: regole, email, codice da incollare" },
   { key: "thefork",  label: "TheFork",           icon: "🍴", desc: "Prenotazioni in tempo reale da TheFork Manager" },
@@ -241,6 +242,7 @@ export default function PrenotazioniImpostazioni() {
                 update={update}
               />
             )}
+            {section === "menu" && <MenuParticolariSection />}
             {section === "template" && (
               <TemplateSection config={config} update={update} />
             )}
@@ -594,6 +596,85 @@ function SlotGiorni({ label, json, onChange }) {
       <p className="text-[11px] text-neutral-500">
         {riepilogo.length ? riepilogo.map(([g, a]) => `${nomeDi(g)}: ${[...a].sort().join(", ")}`).join(" · ") : "Nessun orario in più: tutti i giorni uguali."}
       </p>
+    </div>
+  );
+}
+
+// ── Sezione Menù particolari (2026-11-29, mig 259) ──
+// Marco: «se in una data c'è un menù particolare, dopo aver scelto data e ora devi mostrarlo… Se invece in
+// quella data è possibile fare un menù oppure scegliere alla carta metti entrambe le opzioni».
+// I menù vengono dalla libreria dei preventivi. Si salvano subito, una riga alla volta (non col «Salva» in alto).
+function MenuParticolariSection() {
+  const [dati, setDati] = useState({ giorni: [], libreria: [] });
+  const [nuovo, setNuovo] = useState({ data: "", turno: "cena", menu_id: "", modo: "solo", note: "" });
+  const [errore, setErrore] = useState(null);
+  const carica = () => apiFetch(`${API_BASE}/prenotazioni/menu-giorni/`).then((r) => r.json()).then(setDati).catch(() => {});
+  useEffect(() => { carica(); }, []);
+  const aggiungi = async () => {
+    setErrore(null);
+    const r = await apiFetch(`${API_BASE}/prenotazioni/menu-giorni/`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...nuovo, menu_id: Number(nuovo.menu_id) }),
+    });
+    if (!r.ok) { const d = await r.json().catch(() => ({})); setErrore(d.detail || "Non salvato"); return; }
+    setNuovo({ ...nuovo, data: "", note: "" });
+    carica();
+  };
+  const togli = async (id) => {
+    await apiFetch(`${API_BASE}/prenotazioni/menu-giorni/${id}`, { method: "DELETE" });
+    carica();
+  };
+  const giorno = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const pronto = nuovo.data && nuovo.menu_id;
+  return (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-lg font-bold text-neutral-800 mb-1">Menù particolari</h3>
+        <p className="text-sm text-neutral-500">
+          In una data e in un turno: <b>solo questo menù</b> (sul sito il cliente lo vede tutto, col prezzo, e lo conferma) oppure
+          <b> menù o carta</b> (sceglie lui). Vale anche nel form. I menù sono quelli della libreria dei preventivi (Clienti › Preventivi).
+        </p>
+      </div>
+      <div className="bg-white rounded-xl border border-neutral-200 p-5 space-y-3">
+        <h4 className="font-semibold text-neutral-700 text-sm">Aggiungi una data</h4>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input type="date" className="border border-neutral-300 rounded-lg px-3 py-2 text-sm min-h-[44px]" value={nuovo.data} onChange={(e) => setNuovo({ ...nuovo, data: e.target.value })} />
+          <select className="border border-neutral-300 rounded-lg px-3 py-2 text-sm min-h-[44px]" value={nuovo.turno} onChange={(e) => setNuovo({ ...nuovo, turno: e.target.value })}>
+            <option value="pranzo">Pranzo</option>
+            <option value="cena">Cena</option>
+          </select>
+          <select className="border border-neutral-300 rounded-lg px-3 py-2 text-sm min-h-[44px] sm:col-span-2" value={nuovo.menu_id} onChange={(e) => setNuovo({ ...nuovo, menu_id: e.target.value })}>
+            <option value="">Scegli il menù dalla libreria…</option>
+            {dati.libreria.map((m) => <option key={m.id} value={m.id}>{m.nome} — {m.prezzo_testo}{m.stagione ? ` (${m.stagione})` : ""}</option>)}
+          </select>
+          <div className="flex gap-2 sm:col-span-2">
+            {[["solo", "Solo questo menù"], ["scelta", "Menù oppure alla carta"]].map(([v, l]) => (
+              <button key={v} type="button" onClick={() => setNuovo({ ...nuovo, modo: v })}
+                className={`px-3 min-h-[44px] rounded-lg border text-sm ${nuovo.modo === v ? "bg-indigo-900 text-white border-indigo-900" : "bg-white border-neutral-300 text-neutral-700"}`}>{l}</button>
+            ))}
+          </div>
+          <input className="border border-neutral-300 rounded-lg px-3 py-2 text-sm min-h-[44px] sm:col-span-2" placeholder="Nota per la sala (facoltativa)" value={nuovo.note} onChange={(e) => setNuovo({ ...nuovo, note: e.target.value })} />
+        </div>
+        {errore && <div className="text-sm text-red-700">{errore}</div>}
+        <Btn onClick={aggiungi} disabled={!pronto}>Salva la data</Btn>
+        {dati.libreria.length === 0 && <p className="text-xs text-neutral-500">La libreria è vuota: prima crea il menù in Clienti › Preventivi › libreria.</p>}
+      </div>
+      <div className="bg-white rounded-xl border border-neutral-200 p-5">
+        <h4 className="font-semibold text-neutral-700 text-sm mb-3">Date in programma</h4>
+        {dati.giorni.length === 0 ? <p className="text-sm text-neutral-500">Nessuna: tutti i giorni si prenota alla carta.</p> : (
+          <div className="divide-y divide-neutral-100">
+            {dati.giorni.map((g) => (
+              <div key={g.id} className="py-2 flex items-center justify-between gap-3 flex-wrap">
+                <div className="text-sm">
+                  <b className="capitalize">{giorno(g.data)}</b>, {g.turno} — {g.menu_mancante ? <span className="text-red-700">menù tolto dalla libreria</span> : <>{g.menu_nome} ({g.prezzo_testo})</>}
+                  <span className="ml-2 text-xs text-neutral-500">{g.modo === "solo" ? "solo questo menù" : "menù o carta"}{g.note ? ` · ${g.note}` : ""}</span>
+                </div>
+                <button type="button" onClick={() => togli(g.id)} className="text-xs text-red-600 hover:underline min-h-[36px]">Togli</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

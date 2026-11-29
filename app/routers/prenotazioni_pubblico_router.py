@@ -136,6 +136,7 @@ class PrenotaReq(BaseModel):
     lingua: str = "it"
     titolo: Optional[str] = None        # Sig. / Sig.ra… (facoltativo, va anche a TheFork)
     lista_attesa: bool = False          # orario non libero: il cliente chiede la lista d'attesa
+    menu_scelta: Optional[str] = None   # menù particolare del giorno: 'menu' | 'carta' (2026-11-29)
     privacy: bool = False
     sito_web: Optional[str] = None      # esca: un umano non la vede né la compila
     aperto_ms: Optional[int] = None     # millisecondi passati sul modulo

@@ -285,6 +285,8 @@ class PrenotazioneCreate(BaseModel):
     durata_min: Optional[int] = Field(default=None, ge=0, le=1440)
     persona_nome: Optional[str] = None
     persona_relazione: Optional[str] = None
+    # Menù particolare del giorno (2026-11-29): 'menu' | 'carta' (vuoto = come vuole la regola del giorno)
+    menu_scelta: Optional[str] = None
 
 
 class PersonaReq(BaseModel):
@@ -365,7 +367,7 @@ def get_planning(
                 p.data_prenotazione, p.prenotato_da, p.turno, p.fonte,
                 p.allergie_segnalate, p.tavolo_esterno, p.seggioloni,
                 p.menu_preset, p.degustazione, p.offerta_speciale, p.yums,
-                p.menu_evento, p.preventivo_id, p.motivo_cancellazione,
+                p.menu_evento, p.preventivo_id, p.motivo_cancellazione, p.menu_nome,
                 p.thefork_booking_id, p.creato_da, p.tenuto_fino_al,
                 p.persona_nome, p.thefork_invio, p.thefork_invio_nota, p.durata_min, p.riconfermata_at,
                 p.nome_ospite, p.cognome_ospite,
@@ -740,6 +742,64 @@ def crea_prenotazione(
         "thefork": r["thefork"],
         "avvisi": r["avvisi"],
     }
+
+
+# ============================================================
+# ENDPOINT: MENÙ PARTICOLARI (2026-11-29, mig 259)
+# ============================================================
+
+class MenuGiornoReq(BaseModel):
+    data: str
+    turno: str
+    menu_id: int
+    modo: str = "solo"
+    note: Optional[str] = None
+
+
+@router.get("/menu-giorni/")
+def menu_giorni_elenco(da: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """Le date con un menù particolare (da oggi, se non si dice altro) e la libreria per sceglierli."""
+    from app.services import prenotazioni_menu_service as menu_srv
+    conn = get_clienti_conn()
+    try:
+        return {"giorni": menu_srv.elenco(conn, da or date.today().isoformat()), "libreria": menu_srv.libreria()}
+    finally:
+        conn.close()
+
+
+@router.get("/menu-giorni/{data}/{turno}")
+def menu_giorno(data: str, turno: str, user: dict = Depends(get_current_user)):
+    """Il menù particolare di quel giorno e turno (per il form), o null."""
+    from app.services import prenotazioni_menu_service as menu_srv
+    conn = get_clienti_conn()
+    try:
+        return {"menu": menu_srv.del_turno(conn, data, turno)}
+    finally:
+        conn.close()
+
+
+@router.put("/menu-giorni/", dependencies=[Depends(solo_admin(cosa="i menù particolari"))])
+def menu_giorno_salva(req: MenuGiornoReq, user: dict = Depends(get_current_user)):
+    from app.services import prenotazioni_menu_service as menu_srv
+    conn = get_clienti_conn()
+    try:
+        return menu_srv.salva(conn, req.data, req.turno, req.menu_id, req.modo, req.note, user.get("username"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Valore non valido: {e}")
+    finally:
+        conn.close()
+
+
+@router.delete("/menu-giorni/{riga_id}", dependencies=[Depends(solo_admin(cosa="i menù particolari"))])
+def menu_giorno_togli(riga_id: int, user: dict = Depends(get_current_user)):
+    from app.services import prenotazioni_menu_service as menu_srv
+    conn = get_clienti_conn()
+    try:
+        if not menu_srv.togli(conn, riga_id):
+            raise HTTPException(status_code=404, detail="Menù particolare non trovato")
+        return {"ok": True}
+    finally:
+        conn.close()
 
 
 # ============================================================

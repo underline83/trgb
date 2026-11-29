@@ -3,6 +3,13 @@
 
 ---
 
+## 2026-11-29 — Prenotazioni 2.70 / sistema 6.22: menù particolari (mig 259) `[core]`
+
+### Aggiunto
+- Impostazioni › Prenotazioni › Menù particolari: una data e un turno con un menù della libreria dei preventivi, in due modi. «Solo questo menù»: sul sito, dopo data e ora, compare «In questa data è possibile scegliere solo questo menù» con tutte le portate e il prezzo, e si va avanti solo confermandolo. «Menù o carta»: il cliente sceglie fra le due.
+- Il form del gestionale fa lo stesso controllo: mostra il menù del giorno e la scelta; con «solo questo menù» si può salvare alla carta lo stesso, con l'avviso.
+- La prenotazione porta il menù scelto: etichetta 🍽️ in Servizio e Planning, «Menù: …» nella nota a TheFork, riga col prezzo nell'email al cliente nelle 6 lingue. Le portate restano in italiano in tutte le lingue.
+
 ## 2026-11-29 — Prenotazioni 2.69: stress test del form prenotazioni `[core]`
 
 ### Corretto
