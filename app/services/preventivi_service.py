@@ -1388,7 +1388,7 @@ def aggiorna_preventivo(preventivo_id: int, data: dict, righe: list | None = Non
     conn = get_clienti_conn()
     try:
         existing = conn.execute(
-            "SELECT id, scadenza_conferma, cliente_id, data_evento, is_bozza_auto"
+            "SELECT id, scadenza_conferma, cliente_id, data_evento, is_bozza_auto, n_persone, ora_evento"
             " FROM clienti_preventivi WHERE id = ?", (preventivo_id,)
         ).fetchone()
         if not existing:
@@ -1464,6 +1464,9 @@ def aggiorna_preventivo(preventivo_id: int, data: dict, righe: list | None = Non
         if agganciata:  # preventivo già inviato → la prenotazione va «In opzione» (2026-11-13)
             from app.services.evento_confermato_service import allinea_prenotazione_sicuro
             allinea_prenotazione_sicuro(preventivo_id, "collegato", username)
+        # persone, giorno e ora cambiati qui passano alla prenotazione collegata (Marco 2026-11-29)
+        from app.services.evento_confermato_service import preventivo_cambiato_sicuro
+        preventivo_cambiato_sicuro(preventivo_id, {k: existing[k] for k in ("n_persone", "data_evento", "ora_evento")}, username)
         return get_preventivo(preventivo_id)
     finally:
         conn.close()

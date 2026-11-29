@@ -2454,6 +2454,13 @@ async def assegna_tavolo(
 # (Route con {pren_id} DOPO quelle con path fissi!)
 # ============================================================
 
+def _verso_preventivo(pren_id: int, prima: dict, user: dict) -> None:
+    """Prenotazione collegata a un preventivo: persone, giorno, ora e stato cambiati passano di là
+    (servizio platform, Marco 2026-11-29). Non blocca mai la modifica."""
+    from app.services.evento_confermato_service import prenotazione_cambiata_sicuro
+    prenotazione_cambiata_sicuro(pren_id, prima, (user or {}).get("username"))
+
+
 @router.put("/{pren_id}")
 def modifica_prenotazione(
     pren_id: int,
@@ -2541,6 +2548,7 @@ def modifica_prenotazione(
             avvisa_posto_liberato_sicuro(pren_id, existing["stato"], req.stato)
 
         thefork = invio_tf.dopo_modifica(pren_id, dict(existing))
+        _verso_preventivo(pren_id, dict(existing), user)
         return {"message": "Prenotazione aggiornata", "id": pren_id, "thefork": thefork}
     except HTTPException:
         raise
@@ -2607,6 +2615,7 @@ def cambio_stato(
             logger.warning("email cambio stato #%s: %s", pren_id, e)
 
         thefork = invio_tf.dopo_modifica(pren_id, {"stato": stato_attuale})
+        _verso_preventivo(pren_id, {"stato": stato_attuale}, user)
         return {"message": f"Stato aggiornato: {stato_attuale} → {req.stato}", "id": pren_id, "thefork": thefork}
     except HTTPException:
         raise
@@ -2670,6 +2679,7 @@ def cancella_prenotazione(
         from app.services.prenotazioni_attese_service import avvisa_posto_liberato_sicuro
         avvisa_posto_liberato_sicuro(pren_id, existing["stato"], "CANCELED")
         thefork = invio_tf.dopo_modifica(pren_id, {"stato": existing["stato"]})
+        _verso_preventivo(pren_id, {"stato": existing["stato"]}, user)
 
         return {"message": "Prenotazione cancellata", "id": pren_id, "thefork": thefork}
     finally:

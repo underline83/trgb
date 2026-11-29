@@ -362,3 +362,183 @@ def allinea_prenotazione_sicuro(preventivo_id: int, evento: str, username: str |
         allinea_prenotazione(preventivo_id, evento, username)
     except Exception as e:                              # noqa: BLE001
         logger.warning("allinea prenotazione (preventivo %s, %s): %s", preventivo_id, evento, e)
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Prenotazione e preventivo collegati si aggiornano a vicenda (Marco 2026-11-29)
+#
+# Caso Mor, 1/12: la prenotazione era stata confermata e portata a 11 persone, il preventivo era
+# rimasto «inviato» da 12. Da qui in poi:
+#   persone, giorno, ora   → un valore solo: cambiati su uno, passano all'altro
+#   prenotazione confermata con preventivo ancora da confermare
+#                          → menù già scelto: il preventivo si conferma da solo;
+#                            menù non scelto: resta com'è e parte l'avviso «manca il menù»
+#   prenotazione cancellata → il preventivo non si tocca: avviso nel campanello
+# I due versi scrivono con SQL diretto (non passano l'uno dall'altro): niente giri.
+# ─────────────────────────────────────────────────────────────────────────
+
+RUOLI_AVVISO_COLLEGAMENTO = ("admin", "capo_sala")
+
+
+def _avvisa_collegamento(titolo: str, messaggio: str, preventivo_id: int) -> None:
+    from app.services.notifiche_service import crea_notifica
+    for ruolo in RUOLI_AVVISO_COLLEGAMENTO:
+        try:
+            crea_notifica(tipo="evento_confermato", titolo=titolo, messaggio=messaggio,
+                          link=f"/clienti/preventivi/{preventivo_id}", icona="⚠️", modulo="preventivi",
+                          entity_id=preventivo_id, dest_ruolo=ruolo)
+        except Exception:                               # noqa: BLE001
+            logger.exception("avviso collegamento preventivo %s per %s", preventivo_id, ruolo)
+
+
+def _preventivo_di(conn, prenotazione_id: int):
+    return conn.execute(
+        f"""SELECT * FROM clienti_preventivi WHERE prenotazione_id = ?
+            AND stato NOT IN ({','.join('?' * len(STATI_PREVENTIVO_MORTI))}) ORDER BY id DESC LIMIT 1""",
+        (prenotazione_id, *STATI_PREVENTIVO_MORTI),
+    ).fetchone()
+
+
+def _cambiato(prima: dict, ora, campo: str, taglio: int | None = None) -> bool:
+    """Il campo è davvero cambiato in questa modifica (c'era in `prima` ed è diverso)."""
+    if campo not in prima:
+        return False
+    return str(prima.get(campo) or "")[:taglio] != str(ora[campo] or "")[:taglio]
+
+
+def prenotazione_cambiata(prenotazione_id: int, prima: dict, username: str | None = None) -> dict | None:
+    """Dopo una modifica alla prenotazione (form, stato, TheFork): porta sul preventivo collegato
+    persone, giorno e ora cambiati, e reagisce a conferma e cancellazione. `prima` = la riga com'era."""
+    import re
+    fatto: dict = {}
+    conferma = False
+    conn = get_clienti_conn()
+    try:
+        p = conn.execute("SELECT * FROM clienti_prenotazioni WHERE id = ?", (prenotazione_id,)).fetchone()
+        if not p:
+            return None
+        prev = _preventivo_di(conn, prenotazione_id)
+        if not prev:
+            return None
+        from app.services.preventivi_scadenze import scrivi_storico
+        chi = username or "sistema"
+
+        campi, valori, righe = [], [], []
+        titolo = prev["titolo"] or ""
+        if _cambiato(prima, p, "pax") and p["pax"] and int(p["pax"]) != int(prev["n_persone"] or 0):
+            campi.append("n_persone = ?"); valori.append(int(p["pax"]))
+            righe.append(f"persone {prev['n_persone'] or '?'} → {p['pax']}")
+            titolo = re.sub(r"\(\d+ persone\)", f"({int(p['pax'])} persone)", titolo)
+        if _cambiato(prima, p, "data_pasto", 10) and p["data_pasto"] and p["data_pasto"] != (prev["data_evento"] or ""):
+            campi.append("data_evento = ?"); valori.append(p["data_pasto"])
+            gm = lambda d: "/".join(reversed(str(d or "")[5:10].split("-")))   # «01/12»
+            righe.append(f"giorno {gm(prev['data_evento']) or '?'} → {gm(p['data_pasto'])}")
+            if prev["data_evento"]:
+                titolo = titolo.replace(gm(prev["data_evento"]), gm(p["data_pasto"]))
+        if _cambiato(prima, p, "ora_pasto", 5) and p["ora_pasto"] and str(p["ora_pasto"])[:5] != str(prev["ora_evento"] or "")[:5]:
+            campi.append("ora_evento = ?"); valori.append(str(p["ora_pasto"])[:5])
+            righe.append(f"ora {str(prev['ora_evento'] or '?')[:5]} → {str(p['ora_pasto'])[:5]}")
+        if campi:
+            if titolo != (prev["titolo"] or ""):
+                campi.append("titolo = ?"); valori.append(titolo)
+            conn.execute(f"UPDATE clienti_preventivi SET {', '.join(campi)} WHERE id = ?", (*valori, prev["id"]))
+            try:
+                from app.services.preventivi_service import _ricalcola_totale
+                _ricalcola_totale(conn, prev["id"])
+            except Exception:                           # noqa: BLE001 — il totale si ricalcola al prossimo salvataggio
+                logger.exception("ricalcolo totale preventivo %s", prev["id"])
+            scrivi_storico(prev["id"], "prenotazione_collegata", "Dalla prenotazione: " + ", ".join(righe), chi, conn)
+            fatto["preventivo"] = righe
+
+        era, adesso = prima.get("stato"), p["stato"]
+        if era and era != adesso:
+            if adesso == "RECORDED" and era in PRE_PRENOTAZIONE and prev["stato"] in ("bozza", "inviato", "in_attesa"):
+                if prev["menu_scelto_id"] if "menu_scelto_id" in prev.keys() else None:
+                    conferma = True
+                else:
+                    scrivi_storico(prev["id"], "prenotazione_collegata",
+                                   "Prenotazione confermata, ma il cliente non ha ancora scelto il menù", chi, conn)
+                    fatto["avviso"] = "manca_menu"
+            elif adesso in STATI_SPENTI and era not in STATI_SPENTI:
+                scrivi_storico(prev["id"], "prenotazione_collegata",
+                               f"Prenotazione collegata: {_etichetta(era)} → {_etichetta(adesso)}", chi, conn)
+                fatto["avviso"] = "cancellata"
+        conn.commit()
+        numero, pid_prev, stato_prev = prev["numero"], prev["id"], prev["stato"]
+        chi_e = (prev["titolo"] or numero or "").strip()
+    finally:
+        conn.close()
+
+    if conferma:
+        try:
+            from app.services.preventivi_service import conferma_evento
+            conferma_evento(pid_prev, username or "sistema")
+            fatto["confermato"] = True
+        except Exception as e:                          # noqa: BLE001 — resta l'avviso
+            logger.warning("conferma automatica preventivo %s: %s", pid_prev, e)
+            fatto["avviso"] = "manca_menu"
+    if fatto.get("avviso") == "manca_menu":
+        _avvisa_collegamento(f"⚠️ {chi_e}: prenotazione confermata, manca il menù",
+                             f"Il preventivo {numero} è ancora «{stato_prev}»: scegli il menù e confermalo.", pid_prev)
+    elif fatto.get("avviso") == "cancellata":
+        _avvisa_collegamento(f"⚠️ {chi_e}: prenotazione cancellata",
+                             f"Il preventivo {numero} è ancora «{stato_prev}»: decidi tu cosa farne.", pid_prev)
+    return fatto or None
+
+
+def prenotazione_cambiata_sicuro(prenotazione_id: int, prima: dict, username: str | None = None) -> None:
+    """Non solleva mai: la prenotazione non deve rompersi per il preventivo."""
+    try:
+        prenotazione_cambiata(prenotazione_id, prima, username)
+    except Exception as e:                              # noqa: BLE001
+        logger.warning("prenotazione %s → preventivo: %s", prenotazione_id, e)
+
+
+def preventivo_cambiato(preventivo_id: int, prima: dict, username: str | None = None) -> dict | None:
+    """Dopo una modifica al preventivo: persone, giorno e ora cambiati passano alla prenotazione
+    collegata (e da lì a TheFork). `prima` = {n_persone, data_evento, ora_evento} com'erano."""
+    conn = get_clienti_conn()
+    try:
+        prev = conn.execute("SELECT * FROM clienti_preventivi WHERE id = ?", (preventivo_id,)).fetchone()
+        if not prev or not prev["prenotazione_id"] or prev["stato"] in STATI_PREVENTIVO_MORTI:
+            return None
+        p = conn.execute("SELECT * FROM clienti_prenotazioni WHERE id = ?", (prev["prenotazione_id"],)).fetchone()
+        if not p or p["stato"] in STATI_SPENTI:
+            return None
+        campi, valori, righe = [], [], []
+        if "n_persone" in prima and prev["n_persone"] and int(prev["n_persone"]) != int(prima.get("n_persone") or 0) \
+                and int(prev["n_persone"]) != int(p["pax"] or 0):
+            campi.append("pax = ?"); valori.append(int(prev["n_persone"]))
+            righe.append(f"persone {p['pax']} → {prev['n_persone']}")
+        if "data_evento" in prima and prev["data_evento"] and prev["data_evento"] != (prima.get("data_evento") or "") \
+                and prev["data_evento"] != p["data_pasto"]:
+            campi.append("data_pasto = ?"); valori.append(prev["data_evento"])
+            righe.append(f"giorno {p['data_pasto']} → {prev['data_evento']}")
+        if "ora_evento" in prima and prev["ora_evento"] and str(prev["ora_evento"])[:5] != str(prima.get("ora_evento") or "")[:5] \
+                and str(prev["ora_evento"])[:5] != str(p["ora_pasto"] or "")[:5]:
+            campi.append("ora_pasto = ?"); valori.append(str(prev["ora_evento"])[:5])
+            campi.append("turno = ?"); valori.append(_turno(conn, str(prev["ora_evento"])[:5]))
+            righe.append(f"ora {str(p['ora_pasto'] or '')[:5]} → {str(prev['ora_evento'])[:5]}")
+        if not campi:
+            return None
+        conn.execute(f"UPDATE clienti_prenotazioni SET {', '.join(campi)}, updated_at = datetime('now','localtime') WHERE id = ?",
+                     (*valori, p["id"]))
+        from app.services.preventivi_scadenze import scrivi_storico
+        scrivi_storico(preventivo_id, "prenotazione_collegata", "Sulla prenotazione: " + ", ".join(righe), username or "sistema", conn)
+        conn.commit()
+        com_era = dict(p)
+    finally:
+        conn.close()
+    try:   # la stessa modifica parte per TheFork, come dal form delle prenotazioni
+        from app.services import thefork_invio_service as invio_tf
+        invio_tf.dopo_modifica(com_era["id"], com_era)
+    except Exception as e:                              # noqa: BLE001
+        logger.warning("preventivo %s → TheFork: %s", preventivo_id, e)
+    return {"prenotazione_id": com_era["id"], "cambi": righe}
+
+
+def preventivo_cambiato_sicuro(preventivo_id: int, prima: dict, username: str | None = None) -> None:
+    try:
+        preventivo_cambiato(preventivo_id, prima, username)
+    except Exception as e:                              # noqa: BLE001
+        logger.warning("preventivo %s → prenotazione: %s", preventivo_id, e)

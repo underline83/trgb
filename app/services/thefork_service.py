@@ -721,8 +721,14 @@ def _sincronizza_prenotazione(conn, uuid: str, solo_se_cambia: bool = False) -> 
         rec["prenotato_da"] = canale if canale in ("TheFork", "Booking Module") else None
         rec["creato_da"] = "thefork-api"
 
+    com_era = conn.execute(
+        "SELECT * FROM clienti_prenotazioni WHERE thefork_booking_id = ?", (rec["thefork_booking_id"],)
+    ).fetchone()
     esito, pid = upsert_prenotazione(conn, rec)
     conn.commit()
+    if com_era:   # collegata a un preventivo: quello che TheFork ha cambiato passa anche di là (2026-11-29)
+        from app.services.evento_confermato_service import prenotazione_cambiata_sicuro
+        prenotazione_cambiata_sicuro(pid, dict(com_era), "TheFork")
     try:  # più tavoli da TheFork: in TRGB diventano un'unione per il turno (senza prolunghe)
         from app.services import prenotazioni_tavoli_service as tavoli_srv
         tavoli_srv.unione_da_prenotazione(conn, pid, "thefork")

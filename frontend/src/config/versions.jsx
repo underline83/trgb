@@ -950,7 +950,11 @@ const MODULE_VERSIONS = {
     //   preventivi: «solo questo menù» (sul sito si vede tutto col prezzo e si conferma) o «menù o carta» (si sceglie).
     //   Stesso controllo nel form (avviso, l'operatore può salvare alla carta). La prenotazione porta il menù (etichetta
     //   🍽️ in Servizio e Planning, nota a TheFork, riga nell'email nelle 6 lingue). Portate in italiano (Marco: proposta A).
-    version: "2.70",
+    // 2.71 (2026-11-29): prenotazione e preventivo collegati si aggiornano a vicenda: persone, giorno e ora cambiati su
+    //   uno passano all'altro (e a TheFork); prenotazione confermata con preventivo da confermare → si conferma da solo
+    //   se il menù è scelto, altrimenti avviso; prenotazione cancellata → avviso. Etichetta «Preventivo · Jolly» e
+    //   menù dell'evento nel suo riquadro in Servizio e in «Modifica».
+    version: "2.71",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

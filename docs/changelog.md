@@ -3,6 +3,12 @@
 
 ---
 
+## 2026-11-29 — Prenotazioni 2.71: prenotazione e preventivo collegati si aggiornano a vicenda `[core]`
+
+### Aggiunto
+- Marco 29/11 (gruppo Mor, 1/12: prenotazione confermata da 11, preventivo rimasto «inviato» da 12). `evento_confermato_service.prenotazione_cambiata` / `preventivo_cambiato` (platform): persone, giorno e ora cambiati sulla prenotazione passano al preventivo (titolo e totale compresi) e viceversa (da lì a TheFork). Prenotazione che passa a «Prenotato» con preventivo bozza/inviato/in attesa: menù già scelto → `conferma_evento` da solo; non scelto → avviso «manca il menù» ad admin e capo sala. Prenotazione cancellata → il preventivo non si tocca, avviso. Agganci: `PUT /prenotazioni/{id}`, cambio stato, cancellazione, sincronizzazione TheFork, `aggiorna_preventivo`. Tutto scritto nello storico del preventivo.
+- Etichetta «Preventivo · Jolly» accanto al nome (apre il preventivo) e riquadro «Menù dell'evento» nella scheda aperta di Servizio e in «Modifica», separato dalle note.
+
 ## 2026-11-29 — Prenotazioni 2.70 / sistema 6.22: menù particolari (mig 259) `[core]`
 
 ### Aggiunto

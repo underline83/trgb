@@ -1,8 +1,14 @@
-// @version: v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
+// @version: v1.2 — etichetta «Preventivo · Jolly» che apre il preventivo (2026-11-29); v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
 // Modulo: prenotazioni
 import React from "react";
 import Tooltip from "../../../components/Tooltip";
 import { Stelle, SegmentoPill } from "../../clienti/ProfiloCliente";
+
+// «Jolly» dalla prima riga del menù dell'evento («Menù Jolly — 60 € … — PRE-2026-020»)
+export const nomeMenuEvento = (pren) => {
+  const m = /^Men[uù]\s+(.+?)\s+—/.exec(String(pren?.menu_evento || ""));
+  return m ? m[1] : "";
+};
 
 // «HH:MM» entro cui il tavolo va liberato, se la prenotazione ha una durata sua più corta di tutto il turno
 export const liberaEntro = (pren) => {
@@ -49,8 +55,18 @@ export default function EtichetteCliente({ pren }) {
           <span className="px-1.5 py-0.5 bg-indigo-50 text-indigo-900 border border-indigo-200 text-[10px] font-semibold rounded-full whitespace-nowrap">🍽️ {pren.menu_nome}</span>
         </Tooltip>
       )}
-      {pren.menu_evento && (
-        <Tooltip label="Evento confermato: menù nella riga aperta"><span className="text-xs">🍽️</span></Tooltip>
+      {/* Collegata a un preventivo confermato: etichetta col menù, apre il preventivo (Marco 2026-11-29) */}
+      {(pren.menu_evento || pren.preventivo_id) && (
+        <Tooltip label={pren.menu_evento ? "Evento confermato: tocca per aprire il preventivo" : "Collegata a un preventivo"}>
+          {pren.preventivo_id ? (
+            <a href={`/clienti/preventivi/${pren.preventivo_id}`} onClick={(e) => e.stopPropagation()}
+              className="px-1.5 py-0.5 bg-emerald-50 text-emerald-900 border border-emerald-300 text-[10px] font-bold rounded-full whitespace-nowrap hover:bg-emerald-100">
+              Preventivo{nomeMenuEvento(pren) ? ` · ${nomeMenuEvento(pren)}` : ""}
+            </a>
+          ) : (
+            <span className="px-1.5 py-0.5 bg-emerald-50 text-emerald-900 border border-emerald-300 text-[10px] font-bold rounded-full whitespace-nowrap">Menù{nomeMenuEvento(pren) ? ` ${nomeMenuEvento(pren)}` : " evento"}</span>
+          )}
+        </Tooltip>
       )}
       {pren.preventivo_attesa && (
         <Tooltip label={`In attesa di conferma preventivo ${pren.preventivo_attesa.numero}${pren.preventivo_attesa.scadenza ? ` — scade il ${(pren.preventivo_attesa.scadenza || "").split("-").reverse().slice(0, 2).join("/")}` : ""}`}>
