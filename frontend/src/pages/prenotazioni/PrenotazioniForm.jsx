@@ -1,4 +1,4 @@
-// @version: v2.5 — «Durata»: anche «Libera entro un'ora che scrivo io» (2026-11-28); v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
+// @version: v2.6 — orari del giorno scelto: anche quelli in più di quel giorno della settimana (2026-11-29); v2.5 — «Durata»: anche «Libera entro un'ora che scrivo io» (2026-11-28); v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
 // Modulo: prenotazioni
 // Form modale per nuova prenotazione — modulo Prenotazioni TRGB
 import React, { useState, useEffect, useRef } from "react";
@@ -54,6 +54,7 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
 
   const [slotPranzo, setSlotPranzo] = useState([]);
   const [slotCena, setSlotCena] = useState([]);
+  const [slotGiorni, setSlotGiorni] = useState({ pranzo: {}, cena: {} });
   const [soglia, setSoglia] = useState("15:00");
   const [searchQ, setSearchQ] = useState(clienteIniziale ? `${clienteIniziale.nome || ""} ${clienteIniziale.cognome || ""}`.trim() : "");
   const [searchResults, setSearchResults] = useState([]);
@@ -83,6 +84,9 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
         d.config.forEach((c) => { cfg[c.chiave] = c.valore; });
         try { setSlotPranzo(JSON.parse(cfg.slot_pranzo || "[]")); } catch { setSlotPranzo([]); }
         try { setSlotCena(JSON.parse(cfg.slot_cena || "[]")); } catch { setSlotCena([]); }
+        // orari in più di un giorno della settimana (2026-11-29: il sabato anche alle 19:15)
+        const leggi = (k) => { try { return JSON.parse(cfg[k] || "{}") || {}; } catch { return {}; } };
+        setSlotGiorni({ pranzo: leggi("slot_pranzo_giorni"), cena: leggi("slot_cena_giorni") });
         setSoglia(cfg.soglia_pranzo_cena || "15:00");
         setGiorniOpzione(cfg.opzione_giorni_default || null);
         setSecondoTurno((cfg.secondo_turno_cena || "").slice(0, 5));
@@ -229,7 +233,11 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
     : fasciaScelta.max_coperti != null && fasciaScelta.coperti + form.pax > fasciaScelta.max_coperti
       ? `Fascia delle ${fasciaScelta.ora}: ${fasciaScelta.coperti} coperti già prenotati su ${fasciaScelta.max_coperti}, con questa diventano ${fasciaScelta.coperti + form.pax}`
     : null;
-  const slotCorrente = turnoCorrente === "pranzo" ? slotPranzo : slotCena;
+  const giornoSett = form.data_pasto ? String(new Date(`${form.data_pasto}T12:00:00`).getDay()) : null;
+  const conGiorno = (base, mappa) => [...new Set([...base, ...((giornoSett && mappa[giornoSett]) || [])])].sort();
+  const slotPranzoGiorno = conGiorno(slotPranzo, slotGiorni.pranzo);
+  const slotCenaGiorno = conGiorno(slotCena, slotGiorni.cena);
+  const slotCorrente = turnoCorrente === "pranzo" ? slotPranzoGiorno : slotCenaGiorno;
 
   useEffect(() => {
     apiFetch(`${API_BASE}/prenotazioni/carico/${form.data_pasto}/${turnoCorrente}`)
@@ -555,7 +563,7 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="block text-xs font-medium text-neutral-600">Ora{carico.capienza ? <span className="font-normal text-neutral-500"> · coperti in sala su {carico.capienza}</span> : null}</span>
                 <span className="flex gap-1">
-                  {[["pranzo", "Pranzo", slotPranzo], ["cena", "Cena", slotCena]].map(([k, nome, slots]) => (
+                  {[["pranzo", "Pranzo", slotPranzoGiorno], ["cena", "Cena", slotCenaGiorno]].map(([k, nome, slots]) => (
                     <button key={k} type="button" disabled={!slots.length}
                       onClick={() => { if (turnoCorrente !== k && slots.length) setForm({ ...form, ora_pasto: slots[0] }); }}
                       className={`px-3 min-h-[36px] max-sm:min-h-[44px] rounded-lg border text-xs font-medium ${turnoCorrente === k ? SCELTO : "bg-white border-neutral-300 text-neutral-700 hover:bg-neutral-50"}`}>

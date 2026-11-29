@@ -3,6 +3,11 @@
 
 ---
 
+## 2026-11-29 — Prenotazioni 2.68: orari in più per un giorno della settimana `[core]`
+
+### Aggiunto
+- Impostazioni › Slot Orari: oltre agli orari di tutti i giorni, «Orari in più per un giorno» (per pranzo e per cena). Esempio: la sera si prenota dalle 19:30, il sabato anche alle 19:15 per il doppio giro. Valgono ovunque: form, sito, Servizio, motore dei tavoli, vendita online.
+
 ## 2026-11-28 — Prenotazioni 2.67: il widget del sito con la veste del sito e in 6 lingue `[core]`
 
 ### Cambiato

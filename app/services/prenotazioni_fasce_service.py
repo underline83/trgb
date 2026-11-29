@@ -1,4 +1,4 @@
-# @version: v1.2 — «online» = solo chi ha prenotato da solo online (portale TheFork, TripAdvisor, Booking Module, sito), non le telefonate con codice TheFork (2026-11-28); v1.1 — online deciso a mano o dal motore per tavoli (online_modo, mig 216); v1.0 — fasce orarie del servizio (2026-10-16, mig 195)
+# @version: v1.3 — orari in più per giorno della settimana (slot_<turno>_giorni) (2026-11-29); v1.2 — «online» = solo chi ha prenotato da solo online (portale TheFork, TripAdvisor, Booking Module, sito), non le telefonate con codice TheFork (2026-11-28); v1.1 — online deciso a mano o dal motore per tavoli (online_modo, mig 216); v1.0 — fasce orarie del servizio (2026-10-16, mig 195)
 # -*- coding: utf-8 -*-
 """
 Fasce orarie del servizio — Modulo: prenotazioni — [core]
@@ -59,13 +59,28 @@ def _config(conn) -> Dict[str, str]:
     return {r["chiave"]: r["valore"] for r in conn.execute("SELECT chiave, valore FROM prenotazioni_config")}
 
 
-def _slot(config: Dict[str, str], turno: str) -> List[str]:
+def _slot(config: Dict[str, str], turno: str, data: Optional[str] = None) -> List[str]:
+    """Gli orari prenotabili del turno: quelli di tutti i giorni (`slot_<turno>`) più quelli in più
+    di quel giorno della settimana (`slot_<turno>_giorni`, JSON {"6": ["19:15"]}, 0=domenica … 6=sabato,
+    come `giorno_chiusura`). Marco 29/11/2026: la sera si apre alle 19:30, il sabato anche alle 19:15."""
     try:
-        lista = json.loads(config.get(f"slot_{turno}") or "[]")
-    except ValueError:
+        lista = list(json.loads(config.get(f"slot_{turno}") or "[]"))
+    except (ValueError, TypeError):
         lista = []
+    if data:
+        try:
+            from datetime import date as _date
+            giorno = str((_date.fromisoformat(str(data)[:10]).weekday() + 1) % 7)
+            extra = json.loads(config.get(f"slot_{turno}_giorni") or "{}")
+            lista += list((extra or {}).get(giorno) or [])
+        except (ValueError, TypeError, AttributeError):
+            pass
     minuti = sorted({m for m in (_minuti(x) for x in lista) if m is not None})
     return [_hhmm(m) for m in minuti]
+
+
+def slot_del_giorno(config: Dict[str, str], turno: str, data: Optional[str]) -> List[str]:
+    return _slot(config, turno, data)
 
 
 def default_turno(config: Dict[str, str], turno: str) -> Dict[str, Optional[int]]:
@@ -110,7 +125,7 @@ def fasce_giorno(conn, data: str, turno: str, config: Optional[Dict[str, str]] =
     dflt = default_turno(config, turno)
     auto = {o: a for o, a in _auto(conn, data).items() if a["turno"] == turno}
     eccezioni = {o: e for o, e in _eccezioni(conn, data).items() if e["turno"] == turno}
-    ore = sorted(set(_slot(config, turno)) | set(eccezioni), key=_minuti)
+    ore = sorted(set(_slot(config, turno, data)) | set(eccezioni), key=_minuti)
 
     pren = conn.execute(f"""
         SELECT ora_pasto, pax, thefork_booking_id, fonte, canale FROM clienti_prenotazioni

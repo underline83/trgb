@@ -216,14 +216,11 @@ def _timeline_turno(prenotazioni: List[Dict[str, Any]], config: Dict[str, str], 
     momento (dall'ora di arrivo per la durata media del turno, da config).
     Slot = quelli in config + gli orari di arrivo reali.
     """
-    try:
-        slot_cfg = json.loads(config.get(f"slot_{turno}") or "[]")
-    except ValueError:
-        slot_cfg = []
     non_occ = stati_srv.non_occupano()  # anche «In opzione» tiene il tavolo; la lista d'attesa no
     attive = [p for p in prenotazioni if p.get("stato") not in non_occ
               and _minuti(p.get("ora_pasto")) is not None]
     data = (attive[0].get("data_pasto") if attive else None) or ""
+    slot_cfg = fasce_srv.slot_del_giorno(config, turno, data or None)   # anche gli orari in più del giorno
     durata_base = durata_tavolo(config, turno, data)
     try:
         soglia_gruppo = int(config.get("gruppo_turno_intero") or 10)

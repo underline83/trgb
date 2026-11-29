@@ -416,6 +416,8 @@ def init_clienti_db() -> None:
         ('capienza_cena',           '50',    'Coperti massimi cena'),
         ('slot_pranzo',             '["12:00","12:15","12:30","12:45","13:00","13:15","13:30","14:00"]', 'Slot orari pranzo'),
         ('slot_cena',               '["19:00","19:30","19:45","20:00","20:15","20:30","21:00","21:30"]', 'Slot orari cena'),
+        ('slot_pranzo_giorni',      '{}',    'Orari in più di pranzo per giorno della settimana, JSON {"6": ["11:45"]} (0=dom … 6=sab)'),
+        ('slot_cena_giorni',        '{}',    'Orari in più di cena per giorno della settimana, JSON {"6": ["19:15"]} (0=dom … 6=sab)'),
         ('soglia_pranzo_cena',      '15:00', 'Ora che separa pranzo da cena'),
         ('giorni_anticipo_max',     '60',    'Max giorni in avanti per widget'),
         ('giorni_anticipo_min_ore', '2',     'Min ore prima per widget'),

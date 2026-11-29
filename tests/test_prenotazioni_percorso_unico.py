@@ -313,5 +313,17 @@ class Email6Lingue(unittest.TestCase):
                          ["1 особа", "3 особи", "5 осіб", "11 осіб", "21 особа", "22 особи"])
 
 
+class OrariDelGiorno(unittest.TestCase):
+    """Marco 29/11: la sera dalle 19:30, il sabato anche alle 19:15 (orari in più per giorno della settimana)."""
+    def test_sabato_ha_in_piu_le_19_15(self):
+        import importlib
+        f = importlib.reload(fasce_srv)   # la classe Base sostituisce fasce_giorno: qui serve l'originale
+        cfg = {"slot_cena": '["19:30","22:00"]', "slot_cena_giorni": '{"6": ["19:15"]}'}
+        self.assertEqual(f.slot_del_giorno(cfg, "cena", "2026-12-05"), ["19:15", "19:30", "22:00"])   # sabato
+        self.assertEqual(f.slot_del_giorno(cfg, "cena", "2026-12-04"), ["19:30", "22:00"])            # venerdì
+        self.assertEqual(f.slot_del_giorno(cfg, "cena", None), ["19:30", "22:00"])
+        self.assertEqual(f.slot_del_giorno({"slot_cena": '["20:00"]', "slot_cena_giorni": "rotto"}, "cena", "2026-12-05"), ["20:00"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

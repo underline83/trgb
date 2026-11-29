@@ -237,6 +237,8 @@ export default function PrenotazioniImpostazioni() {
                 slotCena={slotCena}
                 onChangePranzo={updateSlotPranzo}
                 onChangeCena={updateSlotCena}
+                config={config}
+                update={update}
               />
             )}
             {section === "template" && (
@@ -564,15 +566,48 @@ function SaleDefault() {
   );
 }
 
+// ── Orari in più per un giorno della settimana (2026-11-29) ──
+// JSON {"6": ["19:15"]}: 0=domenica … 6=sabato, come «Giorno di chiusura». Valgono in tutto
+// il sistema: form, sito, Servizio, motore dei tavoli, vendita online.
+const GIORNI_SETTIMANA = GIORNI_CHIUSURA.filter((g) => g.v !== "-1");
+
+function SlotGiorni({ label, json, onChange }) {
+  const [giorno, setGiorno] = useState("6");
+  let mappa = {};
+  try { mappa = JSON.parse(json || "{}") || {}; } catch { mappa = {}; }
+  const nomeDi = (v) => (GIORNI_SETTIMANA.find((g) => g.v === v) || {}).l || v;
+  const cambia = (arr) => {
+    const m = { ...mappa, [giorno]: arr };
+    if (!arr.length) delete m[giorno];
+    onChange(JSON.stringify(m));
+  };
+  const riepilogo = Object.entries(mappa).filter(([, a]) => a && a.length);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs font-semibold text-neutral-700">{label}</span>
+        <select className="border border-neutral-300 rounded-lg px-2 py-1 text-sm min-h-[36px]" value={giorno} onChange={(e) => setGiorno(e.target.value)}>
+          {GIORNI_SETTIMANA.map((g) => <option key={g.v} value={g.v}>{g.l}</option>)}
+        </select>
+      </div>
+      <SlotManager label={`In più ogni ${nomeDi(giorno).toLowerCase()}`} slots={mappa[giorno] || []} onChange={cambia} />
+      <p className="text-[11px] text-neutral-500">
+        {riepilogo.length ? riepilogo.map(([g, a]) => `${nomeDi(g)}: ${[...a].sort().join(", ")}`).join(" · ") : "Nessun orario in più: tutti i giorni uguali."}
+      </p>
+    </div>
+  );
+}
+
 // ── Sezione Slot Orari ──
-function SlotSection({ slotPranzo, slotCena, onChangePranzo, onChangeCena }) {
+function SlotSection({ slotPranzo, slotCena, onChangePranzo, onChangeCena, config, update }) {
   return (
     <div className="space-y-6">
       <div>
         <h3 className="text-lg font-bold text-neutral-800 mb-1">Slot Orari</h3>
         <p className="text-sm text-neutral-500 mb-4">
-          Gli orari selezionabili nel form prenotazione. Aggiungi o rimuovi slot per pranzo e cena.
-          Il cliente potra' comunque inserire un orario libero.
+          Gli orari prenotabili, uguali in tutto il sistema: form, sito, Servizio, vendita online. Aggiungi o rimuovi
+          slot per pranzo e cena; sotto, gli orari in più di un solo giorno della settimana (es. il sabato alle 19:15).
+          Nel form si può comunque scrivere un orario diverso.
         </p>
       </div>
 
@@ -582,6 +617,9 @@ function SlotSection({ slotPranzo, slotCena, onChangePranzo, onChangeCena }) {
           slots={slotPranzo}
           onChange={onChangePranzo}
         />
+        <div className="mt-4 pt-4 border-t border-neutral-100">
+          <SlotGiorni label="Orari in più per un giorno" json={config.slot_pranzo_giorni} onChange={(v) => update("slot_pranzo_giorni", v)} />
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-neutral-200 p-5">
@@ -590,6 +628,9 @@ function SlotSection({ slotPranzo, slotCena, onChangePranzo, onChangeCena }) {
           slots={slotCena}
           onChange={onChangeCena}
         />
+        <div className="mt-4 pt-4 border-t border-neutral-100">
+          <SlotGiorni label="Orari in più per un giorno" json={config.slot_cena_giorni} onChange={(v) => update("slot_cena_giorni", v)} />
+        </div>
       </div>
 
       {/* Anteprima */}

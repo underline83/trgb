@@ -941,7 +941,10 @@ const MODULE_VERSIONS = {
     //   serviti da TRGB in public/fonts/prenota, niente Google; carta, inchiostro, ottone), 6 lingue (it en fr de es uk,
     //   ?lang= dal sito), solo orari liberi + «Vuoi un altro orario? Mettiti in lista d'attesa», giorni pieni apribili per la
     //   lista, titolo facoltativo, tre finali (confermata, richiesta, lista d'attesa). Email al cliente nelle 6 lingue.
-    version: "2.67",
+    // 2.68 (2026-11-29): orari prenotabili per giorno della settimana — oltre agli slot di tutti i giorni, «orari in più»
+    //   per un giorno (slot_pranzo_giorni / slot_cena_giorni, 0=dom … 6=sab), in Impostazioni › Slot Orari. Valgono
+    //   ovunque (fasce: sito, motore, vendita online, Servizio; form; timeline). Marco: sera dalle 19:30, sabato anche 19:15.
+    version: "2.68",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
