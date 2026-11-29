@@ -620,6 +620,10 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.53 (2026-11-29): rubrica del telefono — entra anche chi ha una prenotazione non cancellata, fino a N giorni dopo
+    //   la data (rubrica_giorni_prenotazione, default 3, mig 260; Marco 29/11). ClientiRubrica: campo dei giorni.
+    // 3.52 (2026-11-29): pagina 💬 WhatsApp (ClientiWhatsAppChat 1.2) — «Ordina per»: stato, ultimo messaggio, ultimo
+    //   ricevuto, ultimo inviato; l'ora accanto alla chat segue l'ordine (Marco 29/11). Solo frontend.
     // 3.51 (2026-11-26): «Persone della scheda» (PersoneScheda 1.0): i parenti stretti che prenotano con lo stesso numero stanno
     //   nella stessa scheda; clienti_riconosci_service (riconoscimento da telefono/email coi numeri normalizzati). Mig 247.
     // 3.50 (2026-11-26): template di risposta ai clienti coi blocchi vivi (Marco 25-26/11, strada B) — Impostazioni ›
@@ -766,7 +770,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.51",
+    version: "3.53",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -1129,6 +1133,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.23 (2026-11-29): mig 260 — clienti_impostazioni.rubrica_giorni_prenotazione (in rubrica anche chi ha una prenotazione).
     // 6.22 (2026-11-29): mig 259 — prenotazioni_menu_giorni + clienti_prenotazioni.menu_template_id / menu_nome (menù particolari).
     // 6.21 (2026-11-28): mig 257 — clienti_prenotazioni.pax_thefork (ultime persone dette da TheFork); mig 258 — prenotazioni_config.secondo_turno_cena.
     // 6.20 (2026-11-28): mig 256 — clienti_prenotazioni.ora_thefork (ora mandata a TheFork se quella vera è già passata); mig 255 (email di servizio col numero).
@@ -1329,7 +1334,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.22",
+    version: "6.23",
     label: "Sistema",
     status: "stabile",
     color: "green",

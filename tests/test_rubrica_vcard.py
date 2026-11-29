@@ -70,5 +70,41 @@ class TestLinkTrgb(unittest.TestCase):
             self.assertEqual(rub._url_app(), "https://app.tregobbi.it")
 
 
+
+class TestPrenotati(unittest.TestCase):
+    """Dal 29/11/2026 (mig 260) entra anche chi ha una prenotazione, pure senza stelle."""
+
+    def _conn(self):
+        import sqlite3
+        c = sqlite3.connect(":memory:")
+        c.execute("CREATE TABLE clienti_prenotazioni (id INTEGER PRIMARY KEY, cliente_id INTEGER, data_pasto TEXT, stato TEXT)")
+        c.executemany("INSERT INTO clienti_prenotazioni (cliente_id, data_pasto, stato) VALUES (?, ?, ?)", [
+            (1, "2026-12-05", "RECORDED"),   # prenotazione futura → dentro
+            (2, "2026-12-05", "CANCELED"),   # cancellata → fuori
+            (3, "2026-11-27", "NO_SHOW"),    # non venuta 2 giorni fa → dentro coi 3 giorni
+            (4, "2026-11-20", "RECORDED"),   # 9 giorni fa → fuori
+            (5, "2026-12-01", "REFUSED"),    # rifiutata → fuori
+            (None, "2026-12-01", "RECORDED"),
+        ])
+        return c
+
+    def test_chi_entra(self):
+        from datetime import date
+        p = rub._prenotati(self._conn(), 3, oggi=date(2026, 11, 29))
+        self.assertEqual(sorted(p), [1, 3])
+        self.assertEqual(p[1], "2026-12-05")
+
+    def test_spenta(self):
+        from datetime import date
+        self.assertEqual(rub._prenotati(self._conn(), 0, oggi=date(2026, 11, 29)), {})
+
+    def test_contatto_senza_stelle(self):
+        righe = _righe(rub._vcard(_cliente(stelle=0, nere=0, visite=0, prenotazione="2026-12-05"), "TG"))
+        self.assertIn("FN:TG Agazzi", righe)
+        nota = [r for r in righe if r.startswith("NOTE:")][0]
+        self.assertNotIn("★", nota)
+        self.assertIn("Prima prenotazione", nota)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

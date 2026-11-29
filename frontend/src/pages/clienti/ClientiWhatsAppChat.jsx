@@ -1,4 +1,6 @@
-// @version: v1.1 (2026-11-24) — si scrive da qui: casella sotto la chat (via YCloud, solo entro 24 ore dall'ultimo
+// @version: v1.2 (2026-11-29) — «Ordina per»: stato (come prima), ultimo messaggio, ultimo ricevuto, ultimo inviato;
+//   l'ora a destra di ogni chat segue l'ordine scelto (Marco 29/11). La scelta resta nel browser di chi guarda.
+// v1.1 (2026-11-24) — si scrive da qui: casella sotto la chat (via YCloud, solo entro 24 ore dall'ultimo
 //   messaggio del cliente, per chi ha «WhatsApp · scrivere» nella matrice Moduli), spunte di consegna, invii non partiti
 // v1.0 (2026-11-24) — «💬 WhatsApp»: le chat del numero dell'osteria come la Posta
 // Modulo: clienti (pagina) — dati da clienti_whatsapp_service (arrivano da YCloud, sola lettura)
@@ -28,6 +30,34 @@ const FILTRI = [
   { v: "chiusa_dal_cliente", l: "Chiuse dal cliente" },
   { v: "tutte", l: "Tutte" },
 ];
+
+// Ordine dell'elenco. «stato» = come arriva dal backend (da rispondere, chiuse dal cliente, poi le altre).
+// Gli altri: il più recente in alto; le chat senza quel tipo di messaggio vanno in fondo.
+const ORDINI = [
+  { v: "stato", l: "Per stato" },
+  { v: "ultimo", l: "Ultimo messaggio" },
+  { v: "ricevuto", l: "Ultimo ricevuto" },
+  { v: "inviato", l: "Ultimo inviato" },
+];
+const ORDINE_KEY = "trgb.whatsapp.ordine";
+
+// il messaggio che conta per l'ordine scelto
+function msgDiOrdine(v, ordine) {
+  if (ordine === "ricevuto") return v.ultimo_suo;
+  if (ordine === "inviato") return v.ultimo_mio;
+  return v.ultimo;
+}
+
+function ordina(elenco, ordine) {
+  if (ordine === "stato") return elenco;
+  // «quando» è «AAAA-MM-GG HH:MM»: l'ordine alfabetico è anche quello del tempo
+  return [...elenco].sort((a, b) => {
+    const qa = msgDiOrdine(a, ordine)?.quando || "";
+    const qb = msgDiOrdine(b, ordine)?.quando || "";
+    if (qa === qb) return (b.ultimo_ts || 0) - (a.ultimo_ts || 0);
+    return qa < qb ? 1 : -1;
+  });
+}
 
 const AGGIORNA_OGNI_MS = 60000;
 
@@ -97,6 +127,14 @@ export default function ClientiWhatsAppChat() {
   const [params, setParams] = useSearchParams();
   const [filtro, setFiltro] = useState(params.get("n") ? "tutte" : "da_rispondere");
   const [periodo, setPeriodo] = useState(7);
+  const [ordine, setOrdine] = useState(() => {
+    try { const o = localStorage.getItem(ORDINE_KEY); return ORDINI.some((x) => x.v === o) ? o : "stato"; }
+    catch { return "stato"; }
+  });
+  const cambiaOrdine = (o) => {
+    setOrdine(o);
+    try { localStorage.setItem(ORDINE_KEY, o); } catch { /* browser senza storage */ }
+  };
   const [q, setQ] = useState("");
   const [qDeb, setQDeb] = useState("");
   const [dati, setDati] = useState(null);
@@ -189,7 +227,7 @@ export default function ClientiWhatsAppChat() {
   };
 
   const tutte = dati?.conversazioni || [];
-  const elenco = filtro === "tutte" ? tutte : tutte.filter((v) => v.stato === filtro);
+  const elenco = ordina(filtro === "tutte" ? tutte : tutte.filter((v) => v.stato === filtro), ordine);
   const agg = dati?.aggiornamento;
   const link = chat ? buildWaLink(chat.numero) : null;
 
@@ -242,6 +280,10 @@ export default function ClientiWhatsAppChat() {
               className="border border-neutral-200 rounded-lg px-2 py-1.5 text-xs bg-white min-h-[36px]">
               {PERIODI.map((p) => <option key={p.v} value={p.v}>{p.l}</option>)}
             </select>
+            <select value={ordine} onChange={(e) => cambiaOrdine(e.target.value)} title="Ordina per"
+              className="border border-neutral-200 rounded-lg px-2 py-1.5 text-xs bg-white min-h-[36px]">
+              {ORDINI.map((o) => <option key={o.v} value={o.v}>Ordina: {o.l.toLowerCase()}</option>)}
+            </select>
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)}
               placeholder="Cerca nome, numero, parole…"
               className="flex-1 min-w-[180px] border border-neutral-200 rounded-lg px-3 py-1.5 text-sm min-h-[36px]" />
@@ -273,7 +315,11 @@ export default function ClientiWhatsAppChat() {
                               <span className={`truncate text-sm ${daRisp ? "font-semibold text-neutral-900" : "text-neutral-700"}`}>
                                 {v.nome || v.numero}
                               </span>
-                              <span className="ml-auto text-[11px] text-neutral-400 whitespace-nowrap">{oraCorta(v.ultimo?.quando)}</span>
+                              <span className="ml-auto text-[11px] text-neutral-400 whitespace-nowrap"
+                                title={ordine === "ricevuto" ? "Ultimo messaggio del cliente" : ordine === "inviato" ? "Ultimo messaggio nostro" : "Ultimo messaggio"}>
+                                {ordine === "ricevuto" ? "↓ " : ordine === "inviato" ? "↑ " : ""}
+                                {msgDiOrdine(v, ordine) ? oraCorta(msgDiOrdine(v, ordine).quando) : "—"}
+                              </span>
                             </div>
                             <div className="text-xs text-neutral-500 truncate mt-0.5">
                               <span className="text-neutral-400">{v.ultimo?.chi === "locale" ? "Noi: " : ""}</span>

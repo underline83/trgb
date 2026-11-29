@@ -676,6 +676,7 @@ Il foglio storico (`gift-card-lista.xlsx`, 174 righe dal dic 2021) era compilato
 | C-CL-W09 | Pagina «💬 WhatsApp»: elenco chat (da rispondere / chiuse dal cliente / tutte, periodo, ricerca) e chat aperta, «Apri in WhatsApp», scheda cliente | `ClientiWhatsAppChat.jsx`, `clienti_whatsapp_router.py:pagina_router` (`GET /clienti/whatsapp/conversazioni`, `/cerca`, `/chat/{numero}`), `clienti_whatsapp_service.conversazioni/chat` | matrice Moduli `clienti/whatsapp` (admin, capo sala) | 🆕 |
 | C-CL-W10 | «✓ Gestita» su una chat: fuori da «da rispondere» finché il cliente non riscrive (anche nel giro) | `POST /clienti/whatsapp/chat/{numero}/gestita`, `clienti_whatsapp_service.imposta_gestita/_stato_numero`, mig 244 `clienti_wa_gestite` | matrice Moduli `clienti/whatsapp`, giro (sola lettura) | 🆕 |
 | C-CL-W11 | Scrivere al cliente dalla pagina (testo, entro 24 ore dal suo ultimo messaggio) via YCloud, con autore e stato di consegna | `POST /clienti/whatsapp/chat/{numero}/invia`, `clienti_whatsapp_service.invia_testo/_invio_trgb/_finestra`, `clienti_wa_invii` (mig 245), `ClientiWhatsAppChat.jsx` | matrice Moduli `clienti/whatsapp_scrivere` (admin, capo sala) | 🆕 |
+| C-CL-W12 | Ordinare le chat della pagina «💬 WhatsApp»: per stato (come prima), ultimo messaggio, ultimo ricevuto, ultimo inviato; l'ora accanto alla chat segue l'ordine, scelta tenuta nel browser (v3.52, 29/11) | `ClientiWhatsAppChat.jsx:ordina` | matrice Moduli `clienti/whatsapp` | 🆕 |
 
 ## 17.2 Punti aperti
 
@@ -692,6 +693,8 @@ Il foglio storico (`gift-card-lista.xlsx`, 174 righe dal dic 2021) era compilato
 
 **Chi entra.** I clienti attivi con un telefono valido (`telefono_valido`, su `telefono` e `telefono2`) e almeno `rubrica_stelle_min` stelle TRGB (nere + argento + oro effettiva, §6). Al 16/11/2026 circa 4.660.
 
+**Anche chi ha una prenotazione (v3.53, 2026-11-29, mig 260).** Marco: «se ha una prenotazione lo metterei… se non raggiunge la stella (vuol dire che non è venuta) si cancella in pochi giorni». Entra anche chi ha una prenotazione non cancellata (stati esclusi: `CANCELED`, `REFUSED`) con `data_pasto` da oggi − `rubrica_giorni_prenotazione` in avanti, pure senza stelle (`_prenotati`). Chi viene prende la stella e resta; chi cancella esce al primo aggiornamento; chi non si presenta esce N giorni dopo la data. Sul telefono: «TG Nome Cognome» senza stelline, nota «Prima prenotazione: gg/mm/aaaa» (o «Prenotazione» se è già venuto in passato). Default 3 giorni, 0 = solo le stelle. Sul DB del 29/11: +51 contatti (4.748 → 4.799).
+
 **Il contatto** (vCard 3.0, `clienti_rubrica_service._vcard`):
 - nome sul telefono = prefisso + nome + stelle: «TG Daniele Trentini ★★★★». Le stelle sono la somma (i colori non si vedono, il numero sì). In `N` il prefisso è titolo e le stelle suffisso, così l'ordine resta per cognome;
 - telefoni (CELL/VOICE), email, `CATEGORIES` = etichette CRM;
@@ -707,7 +710,7 @@ Il foglio storico (`gift-card-lista.xlsx`, 174 righe dal dic 2021) era compilato
 
 **Accessi.** Uno per telefono, creato da **Clienti › Impostazioni › 📱 Rubrica telefono** (`ClientiRubrica.jsx`, solo admin): nome del telefono → utente e password (16 caratteri senza lettere ambigue) mostrati **una volta sola**. Revoca = quel telefono non legge più (401 alla sincronizzazione successiva). Password in pbkdf2-sha256, 200.000 giri.
 
-**Impostazioni** (`clienti_impostazioni`, mig 238): `rubrica_prefisso` (default `TG`), `rubrica_stelle_min` (default `1`), modificabili dalla stessa pagina.
+**Impostazioni** (`clienti_impostazioni`, mig 238): `rubrica_prefisso` (default `TG`), `rubrica_stelle_min` (default `1`), `rubrica_giorni_prenotazione` (default `3`, mig 260), modificabili dalla stessa pagina.
 
 **Come si collega.** iPhone: Impostazioni › App › Contatti › Account contatti › Aggiungi account › Altro › Aggiungi account CardDAV → server `trgb.tregobbi.it`, utente e password. Android: DAVx5 con URL `https://trgb.tregobbi.it/rubrica/`. WhatsApp Business prende i nomi dai contatti del telefono, senza altro.
 
@@ -721,6 +724,7 @@ Il foglio storico (`gift-card-lista.xlsx`, 174 righe dal dic 2021) era compilato
 | C-CL-R02 | Contatti dai clienti con stelle (nome, telefoni, email, nota) | `clienti_rubrica_service.py:_costruisci/_vcard` | sistema | 🆕 |
 | C-CL-R03 | Stato della rubrica, prefisso e soglia | `GET /clienti/rubrica/stato`, `PUT /clienti/impostazioni`, `ClientiRubrica.jsx` | admin | 🆕 |
 | C-CL-R04 | Accessi per telefono: crea (password una volta) e revoca | `POST /clienti/rubrica/accessi`, `POST /clienti/rubrica/accessi/{id}/revoca` | admin | 🆕 |
+| C-CL-R06 | In rubrica anche chi ha una prenotazione non cancellata, fino a N giorni dopo la data (v3.53) | `clienti_rubrica_service.py:_prenotati`, `ClientiRubrica.jsx` | sistema / admin | 🆕 |
 | C-CL-R05 | Link «TRGB» nel contatto che apre la scheda del cliente nel gestionale (per correggere dal telefono) | `clienti_rubrica_service.py:_vcard/_url_app` | telefoni → admin/sala con Clienti › Lista | 🆕 |
 
 ## 18.2 Punti aperti

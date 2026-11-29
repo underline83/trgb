@@ -1,6 +1,7 @@
 // Modulo: clienti — [core]
 // Impostazioni › Rubrica telefono (2026-11-16, mig 238): il telefono si abbona alla rubrica
 // dei clienti di TRGB (CardDAV, sola lettura). Un accesso per telefono, password vista una volta.
+// 2026-11-29 (mig 260): entra anche chi ha una prenotazione, fino a N giorni dopo la data (0 = solo stelle).
 import React, { useState, useEffect } from "react";
 import { API_BASE, apiFetch } from "../../config/api";
 import { Btn } from "../../components/ui";
@@ -15,6 +16,7 @@ export default function ClientiRubrica() {
   const [nuovo, setNuovo] = useState(null); // accesso appena creato, con la password
   const [prefisso, setPrefisso] = useState("");
   const [stelleMin, setStelleMin] = useState("1");
+  const [giorniPren, setGiorniPren] = useState("3");
   const [lavoro, setLavoro] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -26,6 +28,7 @@ export default function ClientiRubrica() {
       setStato(d);
       setPrefisso(d.prefisso || "");
       setStelleMin(String(d.stelle_min || 1));
+      setGiorniPren(String(d.giorni_prenotazione ?? 3));
     } catch (e) {
       setErrore(e.message);
     }
@@ -59,7 +62,10 @@ export default function ClientiRubrica() {
     try {
       const res = await apiFetch(`${API_BASE}/clienti/impostazioni`, {
         method: "PUT", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rubrica_prefisso: prefisso.trim(), rubrica_stelle_min: stelleMin }),
+        body: JSON.stringify({
+          rubrica_prefisso: prefisso.trim(), rubrica_stelle_min: stelleMin,
+          rubrica_giorni_prenotazione: String(Math.max(0, parseInt(giorniPren, 10) || 0)),
+        }),
       });
       if (!res.ok) throw new Error("Non salvate");
       avvisa("Salvate: i telefoni si aggiornano entro pochi minuti");
@@ -87,7 +93,10 @@ export default function ClientiRubrica() {
       <div className="bg-white rounded-xl border border-neutral-200 p-5 shadow-sm space-y-4">
         <div className="text-sm text-neutral-700">
           In rubrica ora: <b>{stato.contatti.toLocaleString("it-IT")} clienti</b>, quelli attivi con un telefono e almeno{" "}
-          {stato.stelle_min} stell{stato.stelle_min === 1 ? "a" : "e"} (nere, argento e oro contano insieme).
+          {stato.stelle_min} stell{stato.stelle_min === 1 ? "a" : "e"} (nere, argento e oro contano insieme)
+          {stato.giorni_prenotazione > 0
+            ? `, più chi ha una prenotazione non cancellata (esce ${stato.giorni_prenotazione} giorn${stato.giorni_prenotazione === 1 ? "o" : "i"} dopo la data se non prende la stella)`
+            : ""}.
           Sul telefono si chiamano così: <b>{[stato.prefisso, "Mario Rossi", "★★"].filter(Boolean).join(" ")}</b>,
           con una nota (stelle, segmento, visite, ultima visita, allergie, preferenze).
         </div>
@@ -103,6 +112,14 @@ export default function ClientiRubrica() {
               className="min-h-[44px] border border-neutral-300 rounded-lg px-3 text-sm bg-white">
               {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{"★".repeat(n)} o più</option>)}
             </select>
+          </label>
+          <label className="text-sm text-neutral-700">
+            <span className="block text-xs font-semibold text-neutral-500 mb-1">Chi ha una prenotazione: resta fino a</span>
+            <span className="flex items-center gap-2">
+              <input type="number" min={0} max={60} value={giorniPren} onChange={(e) => setGiorniPren(e.target.value)}
+                className="w-20 min-h-[44px] border border-neutral-300 rounded-lg px-3 text-sm" />
+              <span className="text-xs text-neutral-500">giorni dopo la data (0 = solo chi ha le stelle)</span>
+            </span>
           </label>
           <Btn variant="secondary" size="md" onClick={salvaRegole} disabled={lavoro}>Salva</Btn>
         </div>

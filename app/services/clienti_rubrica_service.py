@@ -16,6 +16,10 @@ clienti_profilo_service). Ogni contatto:
     contatto non si cambia dal telefono, si tocca il link e si corregge in TRGB,
     dietro al login (decisione di Marco, 24/11/2026). Indirizzo da TRGB_APP_URL o
     da locale.json «dominio_app», come il connettore; vuoto = niente link.
+Dal 29/11/2026 (mig 260, Marco: «se ha una prenotazione lo metterei») entra
+anche chi ha una prenotazione non cancellata da (oggi − rubrica_giorni_prenotazione)
+in avanti, pure senza stelle: chi viene prende la stella e resta, chi cancella
+esce, chi non si presenta esce N giorni dopo la data. 0 = solo le stelle.
 Niente compleanni: 4.000 compleanni nel calendario del telefono non servono.
 
 Accessi: uno per telefono (clienti_rubrica_accessi), password pbkdf2 mostrata una
@@ -34,7 +38,7 @@ import threading
 import time
 import unicodedata
 from collections import defaultdict
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.models.clienti_db import get_clienti_conn
@@ -43,7 +47,9 @@ from app.services.clienti_thefork_service import telefono_valido
 
 logger = logging.getLogger("trgb.clienti.rubrica")
 
-_DEFAULT = {"rubrica_prefisso": "TG", "rubrica_stelle_min": "1"}  # DEFAULT_FALLBACK (mig 238)
+_DEFAULT = {"rubrica_prefisso": "TG", "rubrica_stelle_min": "1",
+            "rubrica_giorni_prenotazione": "3"}  # DEFAULT_FALLBACK (mig 238, 260)
+_STATI_CANCELLATI = ("CANCELED", "REFUSED")  # una prenotazione così non porta in rubrica
 _TTL = 120          # secondi: rubrica pronta fra due richieste del telefono (tecnico)
 _ITERAZIONI = 200_000
 _ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"  # niente 0/o, 1/l/i: si scrive a mano sul telefono
@@ -68,7 +74,31 @@ def impostazioni(conn=None) -> Dict[str, Any]:
         stelle_min = max(1, int(imp.get("rubrica_stelle_min", _DEFAULT["rubrica_stelle_min"])))
     except (TypeError, ValueError):
         stelle_min = 1
-    return {"prefisso": (imp.get("rubrica_prefisso") or "").strip(), "stelle_min": stelle_min}
+    try:
+        giorni = max(0, int(imp.get("rubrica_giorni_prenotazione", _DEFAULT["rubrica_giorni_prenotazione"])))
+    except (TypeError, ValueError):
+        giorni = int(_DEFAULT["rubrica_giorni_prenotazione"])
+    return {"prefisso": (imp.get("rubrica_prefisso") or "").strip(), "stelle_min": stelle_min,
+            "giorni_prenotazione": giorni}
+
+
+def _prenotati(conn, giorni: int, oggi: Optional[date] = None) -> Dict[int, str]:
+    """{cliente_id: data della prenotazione più vicina} per chi ha una prenotazione non
+    cancellata da (oggi − giorni) in avanti. giorni = 0 → vuoto (regola spenta)."""
+    if giorni <= 0:
+        return {}
+    dal = ((oggi or date.today()) - timedelta(days=giorni)).isoformat()
+    segni = ",".join("?" * len(_STATI_CANCELLATI))
+    try:
+        righe = conn.execute(f"""
+            SELECT cliente_id, MIN(data_pasto) FROM clienti_prenotazioni
+            WHERE cliente_id IS NOT NULL AND data_pasto >= ?
+              AND COALESCE(stato, '') NOT IN ({segni})
+            GROUP BY cliente_id""", (dal, *_STATI_CANCELLATI)).fetchall()
+    except Exception:  # tabella prenotazioni non ancora creata: solo le stelle
+        logger.exception("rubrica: prenotazioni non lette")
+        return {}
+    return {int(r[0]): r[1] for r in righe}
 
 
 # ─────────────────────────────────────────────────────────── vCard ───
@@ -130,7 +160,10 @@ def _vcard(c: Dict[str, Any], prefisso: str, url_app: str = "") -> str:
         parti.append(f"{c['argento']} argento")
     if c["oro"]:
         parti.append("oro")
-    nota.append(f"{stelle} ({', '.join(parti)})")
+    if c["stelle"]:
+        nota.append(f"{stelle} ({', '.join(parti)})")
+    if c.get("prenotazione"):
+        nota.append(f"{'Prima prenotazione' if not c.get('visite') else 'Prenotazione'}: {_data(c['prenotazione'])}")
     riga = [_ETICHETTE_SEGMENTO.get(c.get("segmento"), "")]
     if c.get("visite"):
         riga.append(f"{c['visite']} visit{'a' if c['visite'] == 1 else 'e'}")
@@ -196,6 +229,7 @@ def _costruisci() -> Dict[str, Any]:
             SELECT a.cliente_id, t.nome FROM clienti_tag_assoc a JOIN clienti_tag t ON t.id = a.tag_id
             ORDER BY t.ordine, t.nome"""):
             etichette[cid].append(nome)
+        prenotati = _prenotati(conn, imp["giorni_prenotazione"])
     finally:
         conn.close()
 
@@ -204,7 +238,9 @@ def _costruisci() -> Dict[str, Any]:
         d = dict(r)
         d["stelle"] = int(d["nere"]) + int(d["argento"]) + int(d["oro"])
         if d["stelle"] < imp["stelle_min"]:
-            continue
+            if d["id"] not in prenotati:
+                continue
+            d["prenotazione"] = prenotati[d["id"]]
         telefoni = []
         for t in (d.get("telefono"), d.get("telefono2")):
             t = re.sub(r"[^\d+]", "", str(t or ""))
