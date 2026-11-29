@@ -1,4 +1,4 @@
-// @version: v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
+// @version: v2.5 — «Durata»: anche «Libera entro un'ora che scrivo io» (2026-11-28); v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
 // Modulo: prenotazioni
 // Form modale per nuova prenotazione — modulo Prenotazioni TRGB
 import React, { useState, useEffect, useRef } from "react";
@@ -49,6 +49,7 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
     tenuto_fino_al: P.tenuto_fino_al || "",
   });
   const [giorniOpzione, setGiorniOpzione] = useState(null);
+  const [fineManuale, setFineManuale] = useState(false);   // «Durata»: l'ora di fine la scrivo io
   const [secondoTurno, setSecondoTurno] = useState("");   // cena: «HH:MM» in cui il primo turno libera e comincia il secondo
 
   const [slotPranzo, setSlotPranzo] = useState([]);
@@ -241,9 +242,15 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
   const haTurni = turnoCorrente === "cena" && !!secondoTurno;
   const minutiPrimo = haTurni ? inMinuti(secondoTurno) - inMinuti(form.ora_pasto) : 0;
   const sceltaDurata = !form.durata_min ? ""
+    : Number(form.durata_min) >= 1440 ? (haTurni && form.ora_pasto >= secondoTurno ? "secondo" : "tutto")
+    : fineManuale ? "altro"
     : haTurni && minutiPrimo > 0 && Number(form.durata_min) === minutiPrimo ? "primo"
-    : haTurni && Number(form.durata_min) === 1440 && form.ora_pasto >= secondoTurno ? "secondo"
     : "altro";
+  // fine scelta a mano: l'ora in cui il tavolo va liberato (arrivo + durata)
+  const oraFine = (() => {
+    const t = inMinuti(form.ora_pasto) + (Number(form.durata_min) || 0);
+    return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+  })();
   // Passi di 30 minuti attorno alla durata di regola del turno, più «tutto il turno»
   const durateScelta = (() => {
     const base = carico.durata_regola || 0;
@@ -860,7 +867,9 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
                 value={sceltaDurata}
                 onChange={(e) => {
                   const v = e.target.value;
-                  if (v === "primo") setForm({ ...form, durata_min: String(minutiPrimo) });
+                  setFineManuale(v === "altro");
+                  if (v === "altro") { if (!form.durata_min || Number(form.durata_min) >= 1440) setForm({ ...form, durata_min: String(carico.durata_regola) }); }
+                  else if (v === "primo") setForm({ ...form, durata_min: String(minutiPrimo) });
                   else if (v === "secondo") setForm({ ...form, durata_min: "1440", ora_pasto: form.ora_pasto < secondoTurno ? secondoTurno : form.ora_pasto });
                   else if (v === "") setForm({ ...form, durata_min: "" });
                 }}
@@ -869,12 +878,22 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
                 <option value="">Nessuna limitazione</option>
                 {haTurni && <option value="primo" disabled={minutiPrimo <= 0}>Primo turno, libera entro le {secondoTurno}</option>}
                 {haTurni && <option value="secondo">Secondo turno, dalle {secondoTurno}</option>}
-                {sceltaDurata === "altro" && <option value="altro">{Number(form.durata_min) === 1440 ? "Tutto il turno" : oreMin(Number(form.durata_min))}</option>}
+                <option value="altro">Libera entro un'ora che scrivo io</option>
+                {sceltaDurata === "tutto" && <option value="tutto">Tutto il turno</option>}
               </select>
+              {sceltaDurata === "altro" && (
+                <label className="mt-2 flex items-center gap-2 text-sm text-neutral-700">
+                  Libera entro le
+                  <input type="time" value={oraFine}
+                    onChange={(e) => { const d = inMinuti(e.target.value) - inMinuti(form.ora_pasto); if (e.target.value && d > 0) setForm({ ...form, durata_min: String(d) }); }}
+                    className="px-2 py-1.5 border border-neutral-300 rounded-lg text-base sm:text-sm w-28 min-h-[44px] bg-white" />
+                </label>
+              )}
               <p className="mt-1 text-[11px] text-neutral-500">
                 {sceltaDurata === "" ? `Il tavolo si conta occupato ${oreMin(carico.durata_regola)}.`
                   : sceltaDurata === "primo" ? `Tavolo libero dalle ${secondoTurno} per un'altra prenotazione.`
-                  : sceltaDurata === "secondo" ? "Tavolo occupato fino a chiusura." : ""}
+                  : sceltaDurata === "secondo" || sceltaDurata === "tutto" ? "Tavolo occupato fino a chiusura."
+                  : `Tavolo libero dalle ${oraFine} per un'altra prenotazione (${oreMin(Number(form.durata_min))}).`}
               </p>
             </div>
             ) : null}
