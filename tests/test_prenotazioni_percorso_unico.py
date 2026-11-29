@@ -205,6 +205,11 @@ class Sito(Base):
         invio.dopo_modifica(r["id"], {"stato": "REQUESTED"})
         self.assertEqual(self.riga(r["id"])["thefork_invio"], "no")
 
+    def test_persone_zero_o_negative_sono_un_dato_sbagliato(self):
+        for pax in (0, -3):
+            with self.assertRaises(ValueError):   # 400 dalla pagina pubblica, non 500 (stress test 29/11)
+                self.dal_sito(pax=pax)
+
     def test_oltre_il_gruppo_chiamaci(self):
         with self.assertRaises(sito.NonDisponibile) as e:
             self.dal_sito(pax=40)

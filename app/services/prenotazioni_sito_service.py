@@ -179,6 +179,8 @@ def crea(dati: Dict[str, Any]) -> Dict[str, Any]:
         pax = int(dati.get("pax"))
     except (TypeError, ValueError):
         raise ValueError("pax")
+    if pax < 1:   # 0 o negativo: dato sbagliato, non «non c'è posto» (stress test 29/11: prima dava 500)
+        raise ValueError("pax")
     titolo = (str(dati.get("titolo") or "").strip().lower().replace(".", "").replace(" ", "_")) or None
     r = ins.inserisci({
         "data_pasto": str(dati.get("data") or ""), "ora_pasto": str(dati.get("ora") or "")[:5], "pax": pax,

@@ -158,6 +158,11 @@ def prenota(req: PrenotaReq, request: Request):
         raise HTTPException(400, {"campo": str(e)})
     except sito.NonDisponibile as e:
         raise HTTPException(409, {"campo": e.codice})
+    except Exception as e:  # noqa: BLE001 — ogni altro rifiuto del percorso unico è un 4xx, mai un 500
+        from app.services.prenotazioni_inserimento_service import Rifiutata
+        if isinstance(e, Rifiutata):
+            raise HTTPException(e.http if 400 <= e.http < 500 else 400, {"campo": e.codice})
+        raise
 
 
 @router.get("/annulla/{token}")

@@ -944,7 +944,9 @@ const MODULE_VERSIONS = {
     // 2.68 (2026-11-29): orari prenotabili per giorno della settimana — oltre agli slot di tutti i giorni, «orari in più»
     //   per un giorno (slot_pranzo_giorni / slot_cena_giorni, 0=dom … 6=sab), in Impostazioni › Slot Orari. Valgono
     //   ovunque (fasce: sito, motore, vendita online, Servizio; form; timeline). Marco: sera dalle 19:30, sabato anche 19:15.
-    version: "2.68",
+    // 2.69 (2026-11-29): stress test del form (claude/stress_prenotazioni.py su copia dei dati): dalla pagina pubblica
+    //   0 o meno persone davano errore 500, ora 400; ogni rifiuto del percorso unico è un 4xx.
+    version: "2.69",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

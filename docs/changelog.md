@@ -3,6 +3,15 @@
 
 ---
 
+## 2026-11-29 — Prenotazioni 2.69: stress test del form prenotazioni `[core]`
+
+### Corretto
+- Pagina di prenotazione pubblica: con 0 persone o un numero negativo rispondeva con un errore del server; ora dice che il dato è sbagliato. Qualunque rifiuto del percorso unico arriva alla pagina come «dato non valido» o «non disponibile», mai come errore.
+
+### Provato
+- Stress test su una copia dei dati veri (`claude/stress_prenotazioni.py`, TheFork ed email finti): sera riempita dal sito fino all'ultimo posto senza nessuna prenotazione rimasta senza tavolo; 25 clienti insieme sullo stesso orario (8 entrati, 17 «occupato», nessun doppio ultimo posto); 30 casi di dati sbagliati o cattivi (nessun errore 500); limiti anti-abuso; lista d'attesa, gruppi, annullamento anche su TheFork, stesso numero con nomi diversi, orari del sabato.
+- Da guardare: la lista degli orari di una sera quasi piena impiega in media 2-3 secondi (fino a 6) per il motore dei tavoli.
+
 ## 2026-11-29 — Prenotazioni 2.68: orari in più per un giorno della settimana `[core]`
 
 ### Aggiunto
