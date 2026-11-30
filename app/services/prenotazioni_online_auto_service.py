@@ -1,4 +1,4 @@
-# @version: v1.1 — turno chiuso nel calendario = online chiuso, mai riaperto (2026-11-19); v1.0 — vendita online per fascia decisa dal motore per tavoli (2026-10-29, mig 216)
+# @version: v1.2 — regola «misure»: l'orario si chiude se TheFork vende una misura che in sala non entra, niente numero fisso (Marco 2026-11-30); v1.1 — turno chiuso nel calendario = online chiuso, mai riaperto (2026-11-19); v1.0 — vendita online per fascia decisa dal motore per tavoli (2026-10-29, mig 216)
 # -*- coding: utf-8 -*-
 """
 Vendita online automatica — Modulo: prenotazioni — [core]
@@ -12,6 +12,17 @@ fascia (override availability), non di limitarla: quindi, fascia per fascia,
                     e il motore per tavoli trova ancora posto per
                     `soglia_online_tavolo` persone (default 6) a quell'ora
                     senza lasciare fuori nessuno.
+
+Regola (prenotazioni_config.online_auto_regola), Marco 2026-11-30:
+  misure  (se manca) niente numero fisso: per ogni orario si guarda quali misure (1, 2, 3… persone) TheFork
+          sta ancora vendendo e se ognuna entra nei tavoli liberi di TRGB. Ne basta una che non entra e
+          l'orario si chiude («preferisco non vendere un 2 su TheFork che non averlo libero»). TheFork non
+          accetta il tavolo dall'API (verificato sull'OpenAPI il 30/11), quindi non c'è altro modo.
+          Un orario chiuso dal motore riapre quando entrano tutte le misure fino alla più grande che TheFork
+          vendeva alla chiusura (scritta nel motivo: «[fino a N]»); se non si sa, fino a `soglia_online_tavolo`.
+          Le misure provate vanno da 1 a `online_auto_misure_max` (10 se manca).
+  soglia  la regola di prima: aperto finché c'è posto per `soglia_online_tavolo` persone.
+  Se TheFork non risponde vale la soglia.
 
 Modalità (prenotazioni_config.online_automatico):
   spento  non calcola niente
@@ -27,6 +38,7 @@ prenotazioni, sale, blocchi (in background) e comunque ogni 10 minuti.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -49,6 +61,36 @@ def _config(conn) -> Dict[str, str]:
 def modo(cfg: Dict[str, str]) -> str:
     m = (cfg.get("online_automatico") or "spento").strip().lower()
     return m if m in MODI else "spento"
+
+
+_cache_vende: Dict[Any, Any] = {}     # (data, misura) -> (quando, orari che TheFork vende)
+_CACHE_SECONDI = 300
+_FINO_A = re.compile(r"\[fino a (\d+)\]")
+
+
+def _vende(data: str, misura: int) -> set:
+    """Gli orari che TheFork vende oggi per quella misura (in memoria per qualche minuto)."""
+    from app.services import thefork_service as tf
+    k = (data, misura)
+    v = _cache_vende.get(k)
+    if v and time.time() - v[0] < _CACHE_SECONDI:
+        return v[1]
+    ore = set(tf.fasce_prenotabili_online(data, misura))
+    if len(_cache_vende) > 2000:
+        _cache_vende.clear()
+    _cache_vende[k] = (time.time(), ore)
+    return ore
+
+
+def dimentica_vende(data: Optional[str] = None) -> None:
+    """Dopo aver aperto o chiuso un orario su TheFork: quello che vende va richiesto di nuovo."""
+    for k in [k for k in _cache_vende if data is None or k[0] == data]:
+        _cache_vende.pop(k, None)
+
+
+def _elenco(numeri) -> str:
+    n = [str(x) for x in numeri]
+    return n[0] if len(n) == 1 else ", ".join(n[:-1]) + " e " + n[-1]
 
 
 def _int(v, d):
@@ -88,6 +130,16 @@ def calcola(conn, data: str, turno: str, cfg: Optional[Dict[str, str]] = None,
                  "online_aperta": f["online_aperta"], "online_modo": f.get("online_modo")}
                 for f in fasce if f["online_aperta"]]
     ver = tavoli_srv.Verificatore(conn, data, turno)
+    a_misure = (cfg.get("online_auto_regola") or "misure").strip().lower() != "soglia"
+    misura_max = max(1, _int(cfg.get("online_auto_misure_max"), 10))
+    fino_a: Dict[str, int] = {}     # per gli orari chiusi dal motore: la misura più grande che TheFork vendeva
+    try:
+        for r in conn.execute("SELECT ora, motivo FROM prenotazioni_fasce_auto WHERE data_pasto = ? AND turno = ?", (data, turno)):
+            m = _FINO_A.search(r["motivo"] or "")
+            if m:
+                fino_a[r["ora"]] = int(m.group(1))
+    except Exception:  # noqa: BLE001  (mig 216 non ancora passata)
+        pass
     out = []
     for f in fasce:
         if data == adesso.date().isoformat() and f["ora"] < adesso.strftime("%H:%M"):
@@ -100,6 +152,8 @@ def calcola(conn, data: str, turno: str, cfg: Optional[Dict[str, str]] = None,
             vuole, motivo = False, f"online pieno ({f['online']} su {f['max_online']})"
         elif not ver.ha_tavoli:
             vuole, motivo = True, "nessun tavolo in mappa: decide la capienza"
+        elif a_misure and (esito := _a_misure(ver, data, f, misura_max, fino_a.get(f["ora"]) or soglia)) is not None:
+            vuole, motivo = esito
         else:
             v = ver.verifica(soglia, f["ora"])
             if v["entra"]:
@@ -109,6 +163,39 @@ def calcola(conn, data: str, turno: str, cfg: Optional[Dict[str, str]] = None,
         out.append({"ora": f["ora"], "vuole_aperto": vuole, "motivo": motivo,
                     "online_aperta": f["online_aperta"], "online_modo": f.get("online_modo")})
     return out
+
+
+def _a_misure(ver, data: str, f: Dict[str, Any], misura_max: int, riapre_fino_a: int):
+    """Regola «misure» per un orario: (vuole_aperto, motivo), oppure None se TheFork non risponde (vale la soglia)."""
+    ora = f["ora"]
+    entra: Dict[int, bool] = {}
+
+    def ci_sta(n: int) -> bool:
+        if n not in entra:
+            entra[n] = bool(ver.verifica(n, ora)["entra"])
+        return entra[n]
+
+    if not f["online_aperta"]:
+        # Chiuso (dal motore: quelli a mano non arrivano all'applicazione): TheFork lì non vende niente, quindi
+        # non si può chiedergli. Riapre solo se entra ogni misura fino a quella che vendeva quando si è chiuso.
+        fuori = [n for n in range(1, riapre_fino_a + 1) if not ci_sta(n)]
+        if fuori:
+            return False, f"in sala non entrano {_elenco(fuori)} persone alle {ora}: resta chiuso [fino a {riapre_fino_a}]"
+        return True, f"torna posto per tutte le misure fino a {riapre_fino_a}"
+    if all(ci_sta(n) for n in range(1, misura_max + 1)):
+        return True, f"in sala entra ogni misura fino a {misura_max}"
+    try:
+        venduti = [n for n in range(1, misura_max + 1) if ora in _vende(data, n)]
+    except Exception as e:  # noqa: BLE001 — TheFork giù o non configurato: si ragiona con la soglia
+        log.warning("online automatico, misure vendute da TheFork %s: %s", data, e)
+        return None
+    fuori = [n for n in venduti if not ci_sta(n)]
+    if fuori:
+        return False, (f"TheFork vende ancora per {_elenco(fuori)} persone alle {ora} e in sala non entrano"
+                       f" [fino a {max(venduti)}]")
+    if not venduti:
+        return True, "TheFork a quest'ora non vende niente"
+    return True, f"quello che TheFork vende ({_elenco(venduti)} persone) in sala entra"
 
 
 def applica(conn, data: str, turno: str, cfg: Optional[Dict[str, str]] = None,
@@ -137,6 +224,7 @@ def applica(conn, data: str, turno: str, cfg: Optional[Dict[str, str]] = None,
             motivo = ore[0]["motivo"] if len({v["motivo"] for v in ore}) == 1 else ("posto esaurito" if not stato else "torna posto")
             r = fasce_srv.imposta_fasce(conn, data, turno, [v["ora"] for v in ore], {"online_aperta": stato},
                                         UTENTE, modo="auto", motivo=motivo)
+            dimentica_vende(data)
             cambi.append({"ore": [v["ora"] for v in ore], "aperta": stato, "motivo": motivo, "thefork": r.get("thefork")})
             log.info("online %s %s %s: %s", "aperto" if stato else "chiuso", data, [v["ora"] for v in ore], motivo)
     return {"modo": m, "cambi": cambi, "fasce": voci}

@@ -3,6 +3,47 @@
 
 ---
 
+## 2026-11-30 — Statistiche 1.8: Prodotti per periodi, dai conti di cassa `[core]`
+Marco: «riusciamo a migliorare le statistiche prodotto?» — bozza vista prima del codice; ha chiesto le divisioni mensile, settimanale «nostra» (giovedì–martedì), settimanale di calendario e per menù (la carta stagionale).
+
+### Cambiato
+- Statistiche › Prodotti rifatta (`StatisticheProdotti.jsx` 2.0): una riga per prodotto e una colonna per periodo, letti dai conti di cassa e non più dai mesi importati. «Dividi per» mese / settimana del locale / settimana lun–dom / menù; «Mostra» ogni 100 coperti / porzioni / incasso; turno, categoria, ricerca, 6 o 12 colonne, ordinamento su ogni colonna; ultima colonna = ultimo periodo contro il precedente a parità di coperti («Nuovo», «Uscito»).
+- I «… del giorno NN» sono una riga sola (il nome cambia col prezzo): al tocco su «N prezzi» il dettaglio per nome di cassa.
+
+### Aggiunto
+- `GET /statistiche/prodotti/periodi/` (endpoint 17, admin); `vendite_conti_service.prodotti_per_periodi` e `nome_raggruppato`; `carta_in_corso_service.edizioni()`.
+- La settimana del locale parte il giorno dopo la chiusura fissa del calendario chiusure (M.L): niente giorno scritto nel codice.
+
+### Note
+- Coperti = quelli segnati sul tavolo (deciso da Marco). Nessuna migrazione. Provato sui dati locali: novembre 63.122,48 € contro i 63.122,50 € dei conti; la pagina compila ma non è stata vista nel browser.
+
+## 2026-11-30 — Prenotazioni 2.76: vendita online automatica a «misure» `[core]`
+
+### Cambiato
+- Dopo lo stress test del 30/11: TheFork vende sulla sua capienza e dall'API non accetta il tavolo (OpenAPI `api.thefork.io/manager/openapi.json`: in creazione e modifica solo ora, persone, cliente, note; i tavoli sono in sola lettura; l'override degli orari è solo aperto/chiuso). Resta la chiusura degli orari, ma non più a numero fisso (Marco: «perché non lo cambi in base al tavolo libero?»).
+- `prenotazioni_online_auto_service` v1.2, regola «misure» (`online_auto_regola`, «misure» se manca; «soglia» = regola di prima): per ogni orario le misure che TheFork vende (`timeslots` per 1…`online_auto_misure_max`, 10 se manca; in memoria 5 minuti; chiesto solo se in sala qualcosa non entra) contro quelle che il motore per tavoli fa entrare. Una misura venduta che non entra chiude l'orario. Un orario chiuso riapre quando entra tutto fino alla misura più grande che TheFork vendeva alla chiusura («[fino a N]» nel motivo). TheFork giù → vale la soglia.
+- Rigiocata la cena di domenica 29/11 su una copia dei dati: aperto fino alle 19:27, chiuso dalle 20:00 alle 21:15 con la sala delle 19:55 (Tomaselli #34776 non sarebbe passato). Test `tests/test_online_auto_misure.py` 5/5. L'automatico resta in «prova»: non tocca TheFork finché Marco non lo accende.
+
+## 2026-11-30 — Comanda 2.6 + Prenotazioni 2.75: i tavoli aperti dalla Comanda e TheFork `[core]`
+Marco: «sì» a sistemare il passaggio Comanda → TheFork, per provare stampa e walk-in senza sporcare TheFork.
+Il codice è in produzione da `6f8eec95` (push di Corrispettivi 4.16 delle 22:29, che ha preso anche questi file appena scritti); numeri di versione e documenti col push successivo.
+
+### Corretto
+- Dal 30/11 il Planning manda a TheFork anche i walk-in (2.72). La Comanda apre i suoi con le stesse funzioni: un tavolo aperto con «Walk-in», un cliente o un cliente nuovo occupava un posto anche su TheFork, anche se era un tavolo di prova. E «Annulla conto» non ritirava più niente, perché toglieva solo le prenotazioni senza codice TheFork: il walk-in restava «Seduto» nel Planning e prenotato su TheFork. Riprodotto sul banco col codice in produzione e TheFork finto.
+- «Annulla conto» e «Nessuno al tavolo»: il walk-in nato dal conto e mai arrivato a TheFork sparisce come prima; quello arrivato a TheFork viene cancellato con la funzione del Planning, che lo cancella anche là, e in TRGB resta fra le cancellate del giorno (toglierlo non si può: la sincronizzazione ne farebbe tornare una copia senza cliente). Se TheFork non prende la cancellazione il conto lo dice: «…è rimasto su TheFork: toglilo da TheFork Manager».
+
+### Aggiunto
+- Comanda › Impostazioni › Chi è al tavolo e Prenotazioni: «Chi si siede senza prenotazione occupa il posto anche su TheFork» (`comande_config.prenotazioni_thefork`). **Nasce spento**: la prenotazione resta solo in TRGB, col segno «solo TRGB» e il perché. Acceso: va a TheFork come i walk-in del Planning. Il valore iniziale è una scelta di Claude (la Comanda è in prova): da accendere quando si usa in servizio.
+- Prenotazioni 2.75: `solo_trgb` sulla creazione (`PrenotazioneCreate`, percorso unico, `thefork_invio_service.resta_in_trgb`): una prenotazione che non parte per TheFork né subito, né dalla coda, né a una modifica. Solo per l'operatore; il form non cambia.
+- `prenotazioni_giorno_service` 1.2: dopo ogni scrittura fatta dalla Comanda parte il ricontrollo della vendita online, come dopo le scritture delle pagine di Prenotazioni (prima aspettava il giro dei 10 minuti).
+
+### Prove
+- Banco col codice vero di oggi (Planning, percorso unico, invio a TheFork) e TheFork finto: 15 casi nuovi e i 9 della 2.2; le suite del repo (`test_thefork_invio`, `test_prenotazioni_percorso_unico`, `test_comande_schermo`); due file nuovi, `tests/test_prenotazioni_solo_trgb.py` e `tests/test_comande_thefork.py`. Pagina guardata nel browser. **Non provato con TheFork vero.**
+
+### Limiti
+- Un walk-in di prova, anche «solo TRGB», è una prenotazione vera nel Planning: finché il conto è aperto occupa il tavolo per TRGB, per il sito e per l'online automatico. Per non lasciare traccia: «Annulla conto» alla fine, oppure «Aggiorna Prenotazioni» spento.
+- Con l'interruttore spento TheFork non sa dei walk-in aperti dalla Comanda: usandola in servizio va acceso.
+
 ## 2026-11-30 — Corrispettivi 4.16: doppio turno sullo stesso tavolo abbinato da solo `[core]`
 Marco: «ora con i tavoli su TRGB perché ci sono ancora dubbi?» — i 4 conti «da confermare» della cena del 29/11 erano tutti doppi turni (tavoli 7 e 5).
 

@@ -199,7 +199,7 @@ Componenti in `frontend/src/pages/statistiche/`. Route registrate in `App.jsx:41
 |--------|------|------------|-------------|
 | (redirect) | `/statistiche` | `ModuleRedirect` | Nessuna pagina menu: redirect al primo target permesso tra dashboard (sub) → coperti (sub) → prodotti → import (`App.jsx:414-420`) |
 | Dashboard | `/statistiche/dashboard` | `StatisticheDashboard.jsx` | KPI, categorie con barre, top 15, movimenti, trend |
-| Prodotti | `/statistiche/prodotti` | `StatisticheProdotti.jsx` | Tabella filtri + ricerca + paginazione (50/pagina) + modal trend prodotto |
+| Prodotti | `/statistiche/prodotti` | `StatisticheProdotti.jsx` v2.0 | Dal 2026-11-30: prodotti dai conti di cassa, una colonna per periodo (vedi «Prodotti per periodi»). Prima: tabella per anno/mese dai mesi importati + modal trend |
 | Coperti | `/statistiche/coperti` | `StatisticheCoperti.jsx` | Coperti & incassi giornalieri + spesa per coperto per categoria. **Fonte primaria: `/admin/finance/shift-closures/stats/daily` (modulo cassa)**; per i mesi senza chiusure turno (gen/feb 2026 e prima) fallback su endpoint 12: solo incassi giornalieri dal registro corrispettivi, con banner esplicativo (v1.2.1) |
 | Storico | `/statistiche/storico` | `StatisticheStorico.jsx` | YoY pluriennale + giorno della settimana (v1.2) |
 | Import | `/statistiche/import` | `StatisticheImport.jsx` | Upload .xls + storico + delete |
@@ -233,7 +233,7 @@ Tabella per categoria iPratico del mese selezionato: venduto €, €/coperto, p
 
 ### Prodotti — trend per prodotto (v1.2)
 
-Click su una riga → modal con barre mensili (tutti gli anni importati), quantità e totali. Usa l'endpoint 6 con `prodotto=`.
+Fino al 2026-11-30: click su una riga → modal con barre mensili. Dalla v1.8 la pagina è la tabella per periodi qui sotto; gli endpoint 4 e 6 restano (li usa la Dashboard).
 
 ### Import
 
@@ -302,3 +302,19 @@ Endpoint 16 `GET /statistiche/canali/?dal=&al=` (admin, 2026-11-30): da dove arr
 | Codice | Cosa fa | Riferimento | Audience | Docs |
 |---|---|---|---|---|
 | C-ST-CANALI | Canali delle prenotazioni (noi, walk-in, TheFork e portali, sito) con coperti, quota, annullate, no-show contro l'anno prima; sito per provenienza (visitatori → aprono Prenota → prenotano) | `statistiche_router.py:canali`, `StatisticheCanali.jsx` | admin | 🆕 2026-11-30 |
+
+## Prodotti per periodi (v1.8, 2026-11-30)
+
+Endpoint 17 `GET /statistiche/prodotti/periodi/?divisione=&colonne=&turno=&fino_al=` (admin). Legge i conti di cassa (`cassa_conti.sqlite3`, sola lettura) tramite il servizio platform `vendite_conti_service.prodotti_per_periodi` e restituisce una colonna per periodo: per ogni periodo conti, coperti e servizi, per ogni prodotto quantità ed euro. Non usa le tabelle `ipratico_*` dei mesi importati.
+
+- `divisione`: `mese` · `settimana` (la settimana del locale: parte il giorno dopo la chiusura fissa letta da M.L `calendario_chiusure`; chiusi il mercoledì = giovedì–martedì; senza giorno fisso parte il lunedì) · `settimana_calendario` (lunedì–domenica) · `menu` (le edizioni della carta con le loro date, da `carta_in_corso_service.edizioni()`; se due edizioni si sovrappongono vince quella che comincia dopo).
+- `colonne` (2–24, 6 se manca): quanti periodi, contando all'indietro da `fino_al` (oggi se manca). Il periodo non finito ha `in_corso: true`.
+- `turno`: `pranzo` | `cena`; vuoto = tutti.
+- «Ogni 100 coperti» lo calcola la pagina: porzioni ÷ coperti del periodo × 100. I coperti sono quelli segnati sul tavolo (`cassa_conti.coperti`), non i «Servizio, pane e stuzzico» battuti (deciso da Marco il 2026-11-30).
+- Gli euro sono riportati al totale pagato del conto (sconti spalmati sulle righe), come nei mesi dai conti.
+- I «… del giorno NN» (stesso piatto, nome che cambia col prezzo) sono una riga sola: `vendite_conti_service.nome_raggruppato`; i nomi di cassa restano in `varianti` e la pagina li mostra al tocco su «N prezzi».
+- Categorie come in cassa; le righe senza categoria vanno sotto «BATTUTA SINGOLA».
+
+| Codice | Cosa fa | Riferimento | Audience | Docs |
+|---|---|---|---|---|
+| C-ST-PRODOTTI-PERIODI | Prodotti venduti periodo per periodo (mese, settimana del locale, settimana di calendario, menù) in porzioni, ogni 100 coperti o incasso; turno, categoria, ricerca, ordinamento per colonna, confronto dell'ultimo periodo col precedente, dettaglio per prezzo dei «del giorno» | `statistiche_router.py:prodotti_periodi`, `vendite_conti_service.py:prodotti_per_periodi`, `StatisticheProdotti.jsx` | admin | 🆕 2026-11-30 |

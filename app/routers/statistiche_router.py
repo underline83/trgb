@@ -1,4 +1,4 @@
-# @version: v1.4-statistiche (2026-11-30: linguetta Canali — /statistiche/canali/); v1.3-statistiche (2026-10-23: linguetta Sito — /statistiche/sito)
+# @version: v1.8-statistiche (2026-11-30: Prodotti per periodi dai conti di cassa — /statistiche/prodotti/periodi/); v1.4-statistiche (2026-11-30: linguetta Canali — /statistiche/canali/); v1.3-statistiche (2026-10-23: linguetta Sito — /statistiche/sito)
 # -*- coding: utf-8 -*-
 # Modulo: statistiche
 """
@@ -22,6 +22,7 @@ Endpoint per import dati iPratico e query analytics.
 14. POST /statistiche/conti/aggiorna   — Rifà subito i mesi presi dai conti di cassa (da novembre 2026)
 15. GET  /statistiche/servizio/       — Come lavora la sala: giorni e turni, arrivi, sale, tavoli, mesi (dai conti)
 16. GET  /statistiche/canali/         — Da dove arrivano le prenotazioni (canali, coperti, annullate, no-show; sito per provenienza)
+17. GET  /statistiche/prodotti/periodi/ — Prodotti dai conti di cassa, una colonna per periodo (mese, settimana del locale, settimana di calendario, menù)
 
 DA NOVEMBRE 2026 (IP.1, deciso con Marco il 2026-10-28) i mesi non si importano più
 dal .xls: si calcolano dai conti di cassa iPratico Cloud (servizio platform
@@ -1001,6 +1002,97 @@ def sito_visite(
         "fonti": list(FONTI_PRENOTAZIONI_SITO),
         "nota": "Prenotazioni fatte nel periodo dal widget TheFork del sito (fonte «widget») e dal widget TRGB (fonte «sito»). Il widget TheFork può stare anche su altri siti: è un confronto, non un legame.",
     }
+    return r
+
+
+# =============================================================
+# 17. PRODOTTI PER PERIODI — dai conti di cassa (2026-11-30)
+# =============================================================
+DIVISIONI_PRODOTTI = ("mese", "settimana", "settimana_calendario", "menu")
+
+
+def _periodi_prodotti(divisione: str, colonne: int, oggi: _date) -> Dict[str, Any]:
+    """Le colonne della pagina Prodotti, dalla più vecchia alla più recente.
+    - mese: mesi di calendario;
+    - settimana: la settimana del locale, che parte il giorno dopo la chiusura fissa
+      (M.L calendario chiusure) — chiusi il mercoledì = da giovedì a martedì;
+    - settimana_calendario: da lunedì a domenica;
+    - menu: le edizioni della carta con le loro date (servizio carta_in_corso).
+    """
+    from datetime import timedelta
+    info: Dict[str, Any] = {"divisione": divisione, "giorno_chiusura": None}
+    periodi: List[Dict[str, Any]] = []
+
+    if divisione == "mese":
+        a, m = oggi.year, oggi.month
+        for _ in range(colonne):
+            dal = _date(a, m, 1)
+            al = _date(a + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+            periodi.append({"dal": dal, "al": min(al, oggi), "in_corso": al > oggi})
+            a, m = (a - 1, 12) if m == 1 else (a, m - 1)
+        periodi.reverse()
+
+    elif divisione in ("settimana", "settimana_calendario"):
+        primo_giorno = 0  # lunedì
+        chiusura = None
+        if divisione == "settimana":
+            from app.services import calendario_chiusure
+            fisso = calendario_chiusure.config().get("giorno_chiusura_settimanale")
+            if fisso is not None and str(fisso) != "":
+                chiusura = int(fisso)
+                primo_giorno = (chiusura + 1) % 7
+            info["giorno_chiusura"] = chiusura
+        inizio = oggi - timedelta(days=(oggi.weekday() - primo_giorno) % 7)
+        for _ in range(colonne):
+            fine = inizio + timedelta(days=6)
+            # in etichetta l'ultimo giorno di apertura: il giorno di chiusura resta nei dati
+            # (se c'è stata un'apertura straordinaria si conta) ma non nel nome della settimana
+            mostrato = fine - timedelta(days=1) if chiusura is not None else fine
+            periodi.append({"dal": inizio, "al": min(fine, oggi), "al_etichetta": min(mostrato, oggi),
+                            "in_corso": fine > oggi})
+            inizio -= timedelta(days=7)
+        periodi.reverse()
+
+    else:  # menu
+        from app.services import carta_in_corso_service
+        ed = [e for e in carta_in_corso_service.edizioni() if e["data_inizio"][:10] <= oggi.isoformat()]
+        for i, e in enumerate(ed):
+            dal = _date.fromisoformat(e["data_inizio"][:10])
+            al = _date.fromisoformat(e["data_fine"][:10]) if e.get("data_fine") else oggi
+            if i + 1 < len(ed):  # mai due carte sullo stesso giorno: vince quella che comincia dopo
+                al = min(al, _date.fromisoformat(ed[i + 1]["data_inizio"][:10]) - timedelta(days=1))
+            if al < dal:
+                continue
+            periodi.append({"dal": dal, "al": min(al, oggi), "etichetta": e["nome"],
+                            "in_corso": not e.get("data_fine") or al > oggi})
+        periodi = periodi[-colonne:]
+
+    info["periodi"] = periodi
+    return info
+
+
+@router.get("/prodotti/periodi/", summary="Prodotti dai conti di cassa, una colonna per periodo")
+def prodotti_periodi(
+    divisione: str = Query("settimana"),
+    colonne: int = Query(6, ge=2, le=24),
+    turno: Optional[str] = Query(None),
+    fino_al: Optional[str] = Query(None, description="AAAA-MM-GG, oggi se manca"),
+):
+    from app.services import vendite_conti_service as vc
+    if divisione not in DIVISIONI_PRODOTTI:
+        raise HTTPException(status_code=400, detail=f"Divisione: una fra {', '.join(DIVISIONI_PRODOTTI)}")
+    if turno not in (None, "", "pranzo", "cena"):
+        raise HTTPException(status_code=400, detail="Turno: pranzo o cena")
+    try:
+        oggi = _date.fromisoformat(fino_al) if fino_al else _date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Data nel formato AAAA-MM-GG")
+    info = _periodi_prodotti(divisione, colonne, oggi)
+    try:
+        r = vc.prodotti_per_periodi(info["periodi"], turno or None)
+    except Exception as e:  # cassa non attiva o DB conti assente
+        raise HTTPException(status_code=503, detail=f"Conti di cassa non disponibili: {e}")
+    r.update({"divisione": divisione, "turno": turno or None, "giorno_chiusura": info["giorno_chiusura"]})
     return r
 
 

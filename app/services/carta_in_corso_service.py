@@ -71,3 +71,21 @@ def piatti_sezione(sezione: str) -> list[dict]:
 
 def dolci_in_carta() -> list[dict]:
     return piatti_sezione("dolci")
+
+
+def edizioni() -> list[dict]:
+    """Le edizioni della carta che hanno una data d'inizio, dalla più vecchia:
+    id, nome, data_inizio, data_fine (None = ancora in corso), stato.
+    Serve alle Statistiche per dividere le vendite «per menù» (2026-11-30)."""
+    conn = get_foodcost_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, nome, data_inizio, data_fine, stato FROM menu_editions "
+            "WHERE COALESCE(data_inizio, '') <> '' ORDER BY data_inizio, id"
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception as e:  # noqa: BLE001 — tabella assente (modulo menu_carta non attivo)
+        logger.warning("edizioni della carta non leggibili: %s", e)
+        return []
+    finally:
+        conn.close()

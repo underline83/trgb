@@ -583,7 +583,10 @@ const MODULE_VERSIONS = {
     //   walk-in, TheFork e portali, sito (widget TheFork / widget TRGB per provenienza); coperti, quota, annullate e no-show
     //   contro lo stesso periodo dell'anno prima; il sito per provenienza (visitatori → aprono Prenota → prenotano).
     //   Il modulo sito conta da oggi l'ingresso di ogni visitatore (primo evento del giorno), solo come totale.
-    version: "1.7",
+    // 1.8 (2026-11-30): PRODOTTI rifatta dai conti di cassa — una colonna per periodo (mese, settimana del locale dal giorno
+    //   dopo la chiusura fissa, settimana lun–dom, menù = edizioni della carta), ogni 100 coperti / porzioni / incasso, turno,
+    //   categoria, ordinamento per colonna; i «del giorno» una riga sola col dettaglio per prezzo. GET /statistiche/prodotti/periodi/.
+    version: "1.8",
     label: "Statistiche",
     status: "beta",
     color: "blue",
@@ -979,7 +982,14 @@ const MODULE_VERSIONS = {
     // 2.74 (2026-11-30): stress test sul 12/01 — i walk-in hanno l'email di servizio sulla prenotazione e non sulla scheda
     //   (TheFork rifiutava il secondo walk-in della sera: DOUBLE_BOOKING); il ritorno da TheFork di una prenotazione mandata
     //   da TRGB non crea più una scheda cliente vuota; Q: «prenotazione_aggiorna» non dà più errore dopo aver cambiato ora o persone.
-    version: "2.74",
+    // 2.75 (2026-11-30): «solo in TRGB» alla creazione — PrenotazioneCreate.solo_trgb (il perché): la prenotazione prende
+    //   il segno «solo TRGB» e non parte per TheFork né subito, né dalla coda, né a una modifica
+    //   (thefork_invio_service.resta_in_trgb; resta il «Riprova» a mano). Solo per l'operatore, il sito lo ignora. Lo usa la
+    //   Comanda 2.6 per i tavoli aperti senza prenotazione. Il form non cambia. tests/test_prenotazioni_solo_trgb.py.
+    // 2.76 (2026-11-30): vendita online automatica a «misure» — l'orario si chiude su TheFork se TheFork vende una misura
+    //   (1, 2, 3… persone) che nei tavoli liberi di TRGB non entra; niente più numero fisso. La soglia resta come riserva
+    //   se TheFork non risponde. Marco 30/11: «preferisco non vendere un 2 su TheFork che non averlo libero».
+    version: "2.76",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1037,6 +1047,14 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   comande: {
+    // 2.6 (2026-11-30): Comanda → TheFork. Dal 30/11 il Planning manda a TheFork anche i walk-in (Prenotazioni 2.72): un tavolo
+    //   aperto qui con «Walk-in», un cliente o un cliente nuovo ci finiva pure lui, anche di prova, e «Annulla conto» non lo
+    //   ritirava più (riprodotto sul banco col codice vero e TheFork finto). Ora in Impostazioni c'è «Chi si siede senza
+    //   prenotazione occupa il posto anche su TheFork» (comande_config.prenotazioni_thefork, NASCE SPENTO: la Comanda è in
+    //   prova): spento la prenotazione nasce «solo TRGB», acceso va come dal Planning. «Annulla conto» / «Nessuno al tavolo»:
+    //   il walk-in mai arrivato a TheFork sparisce, quello arrivato viene cancellato anche là (in TRGB resta fra le
+    //   cancellate); se TheFork non risponde, avviso sul conto. prenotazioni_giorno_service 1.2 (anche: ricontrollo della
+    //   vendita online dopo ogni scrittura). Nessuna migrazione. Non provato con TheFork vero.
     // 2.5 (2026-11-30): schermo cucina — la cucina segna PRONTA l'uscita intera (tasto verde sul foglietto, «non è pronta»
     //   per ripensarci); la sala lo vede sul conto («PRONTA 21:03» sull'uscita) e sui Tavoli («Uscita 2 di 3 · PRONTA»);
     //   «Attendi» lo azzera. «Nascondi» toglie un foglietto dallo schermo, «Archivio (n)» lo ripesca; un foglietto nascosto
@@ -1086,7 +1104,7 @@ const MODULE_VERSIONS = {
     //   degustazioni, piatti del giorno, Menù Business, vini a bottiglia e calice, Carta Bevande, menu template),
     //   prezzo libero e fuori carta, invio ai reparti (cucina, sala), «Via la Nª», storno con motivo, pagina Invii
     //   (quello che il ponte stamperà), Impostazioni (uscite, reparti, gruppo → reparto). DB comande.sqlite3 al boot.
-    version: "2.5",
+    version: "2.6",
     label: "Comanda",
     status: "alpha",
     color: "orange",

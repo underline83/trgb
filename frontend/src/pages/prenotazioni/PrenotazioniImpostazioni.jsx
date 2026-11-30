@@ -406,7 +406,7 @@ function CapienzaSection({ config, update }) {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-neutral-600 mb-1">Online aperto finché entra un tavolo da</label>
+              <label className="block text-xs font-medium text-neutral-600 mb-1">Se TheFork non risponde: online aperto finché entra un tavolo da</label>
               <input type="number" value={config.soglia_online_tavolo ?? "6"} onChange={(e) => update("soglia_online_tavolo", e.target.value)}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm" min={1} max={20} />
             </div>

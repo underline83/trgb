@@ -263,6 +263,124 @@ def riepilogo_mese(anno: int, mese: int) -> Dict[str, Any]:
 
 
 # ============================================================
+# STATISTICHE › PRODOTTI per periodi (2026-11-30)
+# ============================================================
+# I piatti «del giorno» in cassa cambiano nome col prezzo («Secondo del giorno 24»,
+# «… 26», «… 30»): sono lo stesso prodotto, quindi una riga sola (deciso da Marco il
+# 2026-11-30). Il nome di cassa resta nelle varianti.
+import re as _re
+
+_RE_DEL_GIORNO = _re.compile(r"^(.*\bdel giorno)\s+\d+(?:[.,]\d+)?\s*€?$", _re.IGNORECASE)
+
+
+def nome_raggruppato(nome: str) -> str:
+    m = _RE_DEL_GIORNO.match(nome or "")
+    return m.group(1) if m else (nome or "")
+
+
+def prodotti_per_periodi(periodi: List[Dict[str, Any]], turno: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Vendite prodotto per prodotto, una colonna per periodo. `periodi` è una lista
+    di {"dal": date|iso, "al": date|iso, ...}: possono avere buchi fra loro ma non
+    sovrapporsi. Per ogni periodo: conti, coperti (quelli segnati sul tavolo) e
+    servizi; per ogni prodotto: quantità ed euro per periodo. Gli euro sono
+    riportati al totale vero del conto (sconti spalmati sulle righe), come in
+    `riepilogo_mese`. `turno`: pranzo | cena | None = tutti.
+    """
+    if not periodi:
+        return {"periodi": [], "prodotti": [], "dati_fino_al": None}
+    intervalli = [(_d(p["dal"]), _d(p["al"])) for p in periodi]
+    primo = min(a for a, _ in intervalli)
+    ultimo = max(b for _, b in intervalli)
+    n = len(intervalli)
+
+    def indice(giorno: str) -> Optional[int]:
+        g = date.fromisoformat(giorno[:10])
+        for i, (a, b) in enumerate(intervalli):
+            if a <= g <= b:
+                return i
+        return None
+
+    args: List[Any] = [primo.isoformat(), ultimo.isoformat()]
+    if turno in ("pranzo", "cena"):
+        args.append(turno)
+    filtro = _filtro_turno(turno).replace("k.turno", "turno")
+    conn = get_cassa_conti_conn()
+    try:
+        giorni = conn.execute(f"""
+            SELECT data_rif, COUNT(*) AS conti, COALESCE(SUM(coperti), 0) AS coperti,
+                   COUNT(DISTINCT COALESCE(turno, '')) AS servizi
+            FROM cassa_conti
+            WHERE data_rif BETWEEN ? AND ? {filtro}
+            GROUP BY data_rif
+        """, args).fetchall()
+        righe = conn.execute(f"""
+            SELECT k.data_rif, r.categoria, TRIM(r.nome) AS nome,
+                   SUM(r.quantita) AS q,
+                   SUM(CASE WHEN s.somma <> 0 THEN r.totale * k.totale / s.somma ELSE 0 END) AS euro
+            FROM cassa_conti_righe r
+            JOIN cassa_conti k ON k.id = r.conto_id
+            JOIN (SELECT conto_id, SUM(totale) AS somma FROM cassa_conti_righe
+                  WHERE nome IS NOT NULL AND LOWER(TRIM(nome)) <> ? GROUP BY conto_id) s
+              ON s.conto_id = k.id
+            WHERE k.data_rif BETWEEN ? AND ? {_filtro_turno(turno)}
+              AND r.nome IS NOT NULL AND LOWER(TRIM(r.nome)) <> ?
+            GROUP BY k.data_rif, r.categoria, TRIM(r.nome)
+        """, [NOME_SENZA_PIATTO] + args + [NOME_SENZA_PIATTO]).fetchall()
+        dati_fino_al = conn.execute("SELECT MAX(data_rif) FROM cassa_conti").fetchone()[0]
+    finally:
+        conn.close()
+
+    numeri = [{"conti": 0, "coperti": 0, "servizi": 0} for _ in range(n)]
+    for g in giorni:
+        i = indice(g["data_rif"])
+        if i is None:
+            continue
+        numeri[i]["conti"] += g["conti"] or 0
+        numeri[i]["coperti"] += int(g["coperti"] or 0)
+        numeri[i]["servizi"] += g["servizi"] or 0
+
+    prodotti: Dict[tuple, Dict[str, Any]] = {}
+    for r in righe:
+        i = indice(r["data_rif"])
+        if i is None:
+            continue
+        cat = r["categoria"] or CATEGORIA_SENZA
+        nome = nome_raggruppato(r["nome"])
+        p = prodotti.setdefault((cat, nome), {
+            "categoria": cat, "prodotto": nome,
+            "q": [0.0] * n, "euro": [0.0] * n, "_varianti": {},
+        })
+        p["q"][i] += r["q"] or 0
+        p["euro"][i] += r["euro"] or 0
+        v = p["_varianti"].setdefault(r["nome"], {"nome": r["nome"], "q": [0.0] * n, "euro": [0.0] * n})
+        v["q"][i] += r["q"] or 0
+        v["euro"][i] += r["euro"] or 0
+
+    out = []
+    for p in prodotti.values():
+        varianti = p.pop("_varianti")
+        p["q"] = [round(x, 2) for x in p["q"]]
+        p["euro"] = [round(x, 2) for x in p["euro"]]
+        p["totale_q"] = round(sum(p["q"]), 2)
+        p["totale_euro"] = round(sum(p["euro"]), 2)
+        if len(varianti) > 1:  # solo se il nome raggruppa più nomi di cassa
+            p["varianti"] = sorted(
+                ({"nome": v["nome"], "q": [round(x, 2) for x in v["q"]], "euro": [round(x, 2) for x in v["euro"]]}
+                 for v in varianti.values()), key=lambda v: v["nome"])
+        out.append(p)
+    out.sort(key=lambda p: (-p["totale_q"], p["prodotto"]))
+
+    return {
+        "periodi": [{**{k: (v.isoformat() if isinstance(v, date) else v) for k, v in periodi[i].items()},
+                     "dal": intervalli[i][0].isoformat(), "al": intervalli[i][1].isoformat(), **numeri[i]}
+                    for i in range(n)],
+        "prodotti": out,
+        "dati_fino_al": dati_fino_al,
+    }
+
+
+# ============================================================
 # STATISTICHE › SERVIZIO (IP.1 parte 2, 2026-11-02)
 # ============================================================
 GIORNI_SETTIMANA = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
