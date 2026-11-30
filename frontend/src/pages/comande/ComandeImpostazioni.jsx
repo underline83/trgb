@@ -1,4 +1,4 @@
-// @version: v2.3 — sezione «Stampa» (ponte: token, stampanti, tempi) e stampante di ogni reparto; 2.2: «Aggiorna Prenotazioni» (2026-11-24)
+// @version: v2.6 — «anche su TheFork» per chi si siede senza prenotazione, nasce spento (2026-11-30); v2.3 — sezione «Stampa» (ponte: token, stampanti, tempi) e stampante di ogni reparto; 2.2: «Aggiorna Prenotazioni» (2026-11-24)
 // Modulo: comande
 import React, { useEffect, useState } from "react";
 import { Btn, PageLayout, TextInput } from "../../components/ui";
@@ -57,7 +57,7 @@ export default function ComandeImpostazioni() {
         else if (imp.gruppi_reparto && g.nome in imp.gruppi_reparto) gruppiReparto[g.nome] = "__default__";
       });
       const chiavi = ["reparto_food", "reparto_beverage", "reparto_servizio",
-        "coperto_attivo", "coperto_nome", "coperto_prezzo", "prenotazioni_aggiorna"];
+        "coperto_attivo", "coperto_nome", "coperto_prezzo", "prenotazioni_aggiorna", "prenotazioni_thefork"];
       const cfg = {};
       chiavi.forEach((k) => { cfg[k] = config[k] ?? ""; });
       // i tasti nuovi lasciati senza nome non si salvano; l'ordine è quello della lista
@@ -148,6 +148,17 @@ export default function ComandeImpostazioni() {
             onChange={(e) => setConfig({ ...config, prenotazioni_aggiorna: e.target.checked ? "1" : "0" })} />
           Aggiorna Prenotazioni (spento: il nome resta solo sul conto)
         </label>
+        <label className={`flex min-h-[44px] items-center gap-2 text-sm ${(config.prenotazioni_aggiorna ?? "1") === "1" ? "" : "opacity-50"}`}>
+          <input type="checkbox" className="h-5 w-5" disabled={(config.prenotazioni_aggiorna ?? "1") !== "1"}
+            checked={(config.prenotazioni_thefork ?? "0") === "1"}
+            onChange={(e) => setConfig({ ...config, prenotazioni_thefork: e.target.checked ? "1" : "0" })} />
+          Chi si siede senza prenotazione occupa il posto anche su TheFork
+        </label>
+        <p className="text-xs text-neutral-500">
+          Spento: il walk-in aperto da qui resta solo in TRGB (nel Planning ha il segno «solo TRGB»), così un tavolo aperto
+          per provare non toglie posti a TheFork. Acceso: va anche a TheFork, come i walk-in messi dal Planning, e
+          «Annulla conto» lo cancella anche là. Da accendere quando la Comanda si usa in servizio.
+        </p>
       </section>
 
       <section className="mb-5 rounded-3xl border border-neutral-200 bg-white p-4 shadow-sm">

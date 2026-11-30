@@ -63,6 +63,10 @@ CONFIG_INIZIALE = {
     # Legare un tavolo a qualcuno aggiorna anche Prenotazioni (walk-in creati, «Seduto»,
     # «Completata», tavolo). Spento = il nome resta solo sul conto.
     "prenotazioni_aggiorna": "1",
+    # Chi si siede senza prenotazione (walk-in, cliente, cliente nuovo) occupa il posto anche su
+    # TheFork, come i walk-in messi dal Planning. Nasce spento: finché la Comanda è in prova un
+    # tavolo aperto per provare non deve togliere posti a TheFork. Spento = resta solo in TRGB.
+    "prenotazioni_thefork": "0",
 }
 # I reparti seguono le due stampanti comande dell'osteria (SALA e CUCINA).
 REPARTI_INIZIALI = (

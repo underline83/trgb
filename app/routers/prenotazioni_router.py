@@ -287,6 +287,9 @@ class PrenotazioneCreate(BaseModel):
     persona_relazione: Optional[str] = None
     # Menù particolare del giorno (2026-11-29): 'menu' | 'carta' (vuoto = come vuole la regola del giorno)
     menu_scelta: Optional[str] = None
+    # 2026-11-30: se c'è, la prenotazione resta solo in TRGB e questo è il perché (lo si legge sul segno
+    # «solo TRGB» del Planning). Lo usa la Comanda per i tavoli aperti senza prenotazione.
+    solo_trgb: Optional[str] = Field(default=None, max_length=200)
 
 
 class PersonaReq(BaseModel):

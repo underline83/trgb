@@ -1,4 +1,4 @@
-# @version: v1.2 (2026-11-30) — provenienza delle prenotazioni dal sito (instagram, google…); v1.1 (2026-11-29) — passo «menù particolare» (solo menù / menù o carta); v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
+# @version: v1.3 (2026-11-30) — `solo_trgb`: una prenotazione che chi la inserisce non vuole su TheFork (i tavoli aperti dalla Comanda); v1.2 (2026-11-30) — provenienza delle prenotazioni dal sito (instagram, google…); v1.1 (2026-11-29) — passo «menù particolare» (solo menù / menù o carta); v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
 # -*- coding: utf-8 -*-
 """
 Inserire una prenotazione — Modulo: prenotazioni — [core]
@@ -495,7 +495,8 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
 
     dati, campi comuni: data_pasto, ora_pasto, pax, nota_cliente, occasione, allergie_segnalate.
     Operatore: stato, tenuto_fino_al, cliente_id | nuovo_*, persona_nome, persona_relazione,
-               tavolo, canale, nota_ristorante, tavolo_esterno, seggioloni, durata_min.
+               tavolo, canale, nota_ristorante, tavolo_esterno, seggioloni, durata_min,
+               solo_trgb (il perché: se c'è, la prenotazione non parte per TheFork).
     Cliente:   nome, cognome, telefono, email, lingua, titolo, lista_attesa (bool).
     """
     adesso = adesso or datetime.now()
@@ -639,7 +640,10 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
 
     # 6 · dopo (fuori dal lucchetto: TheFork, online, avvisi, conferma al cliente)
     from app.services import thefork_invio_service as invio_tf
-    thefork = invio_tf.dopo_creazione(pid)   # parte, resta «da mandare», o «sospesa» finché non è confermata
+    if chi == OPERATORE and dati.get("solo_trgb"):
+        thefork = invio_tf.resta_in_trgb(pid, dati.get("solo_trgb"))   # chi la inserisce non la vuole su TheFork
+    else:
+        thefork = invio_tf.dopo_creazione(pid)   # parte, resta «da mandare», o «sospesa» finché non è confermata
     try:
         from app.services import prenotazioni_online_auto_service as online_auto
         online_auto.ricalcola_presto()        # un posto in meno: il motore ricontrolla l'online

@@ -1,4 +1,4 @@
-# @version: v1.1 (2026-11-24) — anche le scritture di chi apre un tavolo: walk-in, «Seduto», «Completata», sempre con le funzioni del Planning
+# @version: v1.2 (2026-11-30) — chi si siede senza prenotazione può restare solo in TRGB (`solo_trgb`); disfare un walk-in già arrivato a TheFork lo cancella anche là; dopo ogni scrittura il motore dell'online ricontrolla; v1.1 (2026-11-24) — anche le scritture di chi apre un tavolo: walk-in, «Seduto», «Completata», sempre con le funzioni del Planning
 # -*- coding: utf-8 -*-
 """
 Prenotazioni del giorno — Modulo: platform — [core]
@@ -29,10 +29,20 @@ tavoli a metà) e niente è copiato qui:
     cambia(pren, chi, …)          tavolo o coperti che seguono il conto
     completa(pren, chi)           tavolo chiuso: «Completata»
     rimetti(pren, stato, tavolo, chi)   collegamento tolto: torna com'era
-    togli_creata(pren)            toglie del tutto un walk-in nato da un tavolo aperto per sbaglio
+    togli_creata(pren, chi)       disfa un walk-in nato da un tavolo aperto per sbaglio
 
 `chi` è l'utente che fa la cosa ({username, role}): i ruoli li controlla Prenotazioni.
 Al cliente non parte mai niente (né email né messaggi).
+
+TheFork (dalla 1.2). Dal 30/11/2026 il Planning manda a TheFork anche i walk-in e chi è già al
+tavolo, per occupare il posto (thefork_invio_service). Passando dalle stesse funzioni vale anche
+qui, con due cose in più:
+    - `crea_al_tavolo(..., solo_trgb="perché")` fa nascere la prenotazione col segno «solo TRGB»:
+      non parte per TheFork né adesso né dopo (lo decide chi chiama: la Comanda ha il suo interruttore);
+    - `togli_creata` guarda se la prenotazione a TheFork c'è arrivata: se no la toglie del tutto,
+      se sì la cancella con la funzione del Planning, che la cancella anche là.
+Dopo ogni scrittura parte il ricontrollo della vendita online, come dopo ogni scrittura delle pagine
+di Prenotazioni (là lo fa una dipendenza del router, che chiamando le funzioni non scatta).
 
 Stati e gruppi vengono da `prenotazioni_stati`, i nomi dei tavoli («3C+3» → 3C e 3)
 da `abbinamento_conti_service`: le stesse regole che usa la Cassa per i conti.
@@ -186,6 +196,16 @@ def _chiama(fn, **kw):
         raise PrenotazioneErrore(str(e.detail))
 
 
+def _ricontrolla_online() -> None:
+    """Un posto preso o liberato: il motore della vendita online rifà il suo giro fra pochi secondi.
+    Le pagine di Prenotazioni lo fanno a ogni scrittura; qui va chiesto. Non blocca mai."""
+    try:
+        from app.services import prenotazioni_online_auto_service as online_auto
+        online_auto.ricalcola_presto()
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _telefono_corto(tel: Optional[str]) -> str:
     cifre = "".join(ch for ch in str(tel or "") if ch.isdigit())
     return f"…{cifre[-4:]}" if len(cifre) >= 4 else ""
@@ -218,25 +238,30 @@ def siedi(pren_id: int, chi: Dict[str, Any], tavolo: Optional[str] = None) -> No
     if not p:
         raise PrenotazioneErrore("Prenotazione inesistente")
     rotte = _rotte()
-    if tavolo and not sul_tavolo(p, tavolo):
-        _chiama(rotte.modifica_prenotazione, pren_id=pren_id,
-                req=rotte.PrenotazioneUpdate(tavolo=str(tavolo)), user=chi)
-    if p["stato"] in GIA_AL_TAVOLO:
-        return
-    if STATO_SEDUTO in stati_srv.transizioni(p["stato"]):
-        _chiama(rotte.cambio_stato, pren_id=pren_id, req=rotte.StatoUpdate(stato=STATO_SEDUTO), user=chi)
-    else:
-        _chiama(rotte.modifica_prenotazione, pren_id=pren_id,
-                req=rotte.PrenotazioneUpdate(stato=STATO_SEDUTO), user=chi)
+    try:
+        if tavolo and not sul_tavolo(p, tavolo):
+            _chiama(rotte.modifica_prenotazione, pren_id=pren_id,
+                    req=rotte.PrenotazioneUpdate(tavolo=str(tavolo)), user=chi)
+        if p["stato"] in GIA_AL_TAVOLO:
+            return
+        if STATO_SEDUTO in stati_srv.transizioni(p["stato"]):
+            _chiama(rotte.cambio_stato, pren_id=pren_id, req=rotte.StatoUpdate(stato=STATO_SEDUTO), user=chi)
+        else:
+            _chiama(rotte.modifica_prenotazione, pren_id=pren_id,
+                    req=rotte.PrenotazioneUpdate(stato=STATO_SEDUTO), user=chi)
+    finally:
+        _ricontrolla_online()
 
 
 def crea_al_tavolo(tavolo: str, pax: int, chi: Dict[str, Any], cliente_id: Optional[int] = None,
                    nome: Optional[str] = None, cognome: Optional[str] = None,
-                   telefono: Optional[str] = None) -> Dict[str, Any]:
+                   telefono: Optional[str] = None, solo_trgb: Optional[str] = None) -> Dict[str, Any]:
     """Chi si siede senza prenotazione. Nasce una prenotazione di oggi, a quest'ora, su questo
     tavolo, canale «Walk-in», come dal «+ Nuova» del Planning, e passa subito a «Seduto».
     Senza cliente = walk-in senza nome; con cliente_id = un cliente che c'è già; con cognome
-    = un cliente nuovo (lo crea il Planning, come sempre)."""
+    = un cliente nuovo (lo crea il Planning, come sempre).
+    Come ogni walk-in del Planning occupa il posto anche su TheFork, a meno che chi chiama dica
+    `solo_trgb` (il perché, che si legge sul segno «solo TRGB» della prenotazione)."""
     rotte = _rotte()
     adesso = datetime.now()
     cognome = " ".join(str(cognome or "").split()) or None
@@ -245,7 +270,8 @@ def crea_al_tavolo(tavolo: str, pax: int, chi: Dict[str, Any], cliente_id: Optio
         pax=max(1, min(50, int(pax or 1))), tavolo=str(tavolo), canale=CANALE_WALKIN,
         nuovo_nome=None if cliente_id else (" ".join(str(nome or "").split()) or None),
         nuovo_cognome=None if cliente_id else cognome,
-        nuovo_telefono=None if cliente_id else (" ".join(str(telefono or "").split()) or None))
+        nuovo_telefono=None if cliente_id else (" ".join(str(telefono or "").split()) or None),
+        solo_trgb=(" ".join(str(solo_trgb or "").split())[:200] or None))
     r = _chiama(rotte.crea_prenotazione, req=req, user=chi)
     siedi(r["id"], chi)
     return una(r["id"])
@@ -260,7 +286,10 @@ def cambia(pren_id: int, chi: Dict[str, Any], tavolo: Optional[str] = None, pax:
         campi["pax"] = max(1, min(50, int(pax)))
     if campi:
         rotte = _rotte()
-        _chiama(rotte.modifica_prenotazione, pren_id=pren_id, req=rotte.PrenotazioneUpdate(**campi), user=chi)
+        try:
+            _chiama(rotte.modifica_prenotazione, pren_id=pren_id, req=rotte.PrenotazioneUpdate(**campi), user=chi)
+        finally:
+            _ricontrolla_online()
 
 
 def completa(pren_id: int, chi: Dict[str, Any]) -> bool:
@@ -270,7 +299,10 @@ def completa(pren_id: int, chi: Dict[str, Any]) -> bool:
     if not p or STATO_ANDATO not in stati_srv.transizioni(p["stato"]):
         return False
     rotte = _rotte()
-    _chiama(rotte.cambio_stato, pren_id=pren_id, req=rotte.StatoUpdate(stato=STATO_ANDATO), user=chi)
+    try:
+        _chiama(rotte.cambio_stato, pren_id=pren_id, req=rotte.StatoUpdate(stato=STATO_ANDATO), user=chi)
+    finally:
+        _ricontrolla_online()
     return True
 
 
@@ -287,23 +319,55 @@ def rimetti(pren_id: int, stato: Optional[str], tavolo: Optional[str], chi: Dict
         campi["tavolo"] = (tavolo or "").strip()
     if campi:
         rotte = _rotte()
-        _chiama(rotte.modifica_prenotazione, pren_id=pren_id, req=rotte.PrenotazioneUpdate(**campi), user=chi)
+        try:
+            _chiama(rotte.modifica_prenotazione, pren_id=pren_id, req=rotte.PrenotazioneUpdate(**campi), user=chi)
+        finally:
+            _ricontrolla_online()
 
 
-def togli_creata(pren_id: int) -> bool:
-    """Toglie del tutto una prenotazione «Walk-in» nata da un tavolo aperto per sbaglio.
-    Non la si annulla: finirebbe fra le cancellate e conterebbe come cancellazione del cliente
-    (stessa scelta dei doppioni, prenotazioni_router.unisci_prenotazione_doppia; Marco: i
-    doppioni «vanno eliminati del tutto»). Solo se è ancora quella nata qui: inserita a mano,
-    canale Walk-in, senza TheFork e senza preventivo. Vero se l'ha tolta."""
+def togli_creata(pren_id: int, chi: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Disfa una prenotazione «Walk-in» nata da un tavolo aperto per sbaglio. Solo se è ancora quella
+    nata lì: inserita a mano, canale Walk-in, senza preventivo.
+
+    Mai arrivata a TheFork → si toglie del tutto. Non la si annulla: finirebbe fra le cancellate e
+    conterebbe come cancellazione del cliente (stessa scelta dei doppioni,
+    prenotazioni_router.unisci_prenotazione_doppia; Marco: i doppioni «vanno eliminati del tutto»).
+
+    Arrivata a TheFork (ha il suo codice) → si cancella con la funzione del Planning, che la cancella
+    anche là e libera il posto. La riga resta fra le cancellate del giorno: toglierla non si può, la
+    sincronizzazione ritrova le prenotazioni dal codice di TheFork e ne farebbe tornare una copia
+    «cancellata», senza cliente.
+
+    Ritorna {"fatto": "tolta" | "cancellata" | None, "avviso": testo | None}. `fatto` None = non era
+    (più) quella nata dal tavolo, o era già cancellata. `avviso` c'è se TheFork non ha preso la
+    cancellazione: in TRGB è cancellata, là va tolta a mano."""
+    nulla = {"fatto": None, "avviso": None}
     conn = get_clienti_conn()
     try:
         if not _tabella_ok(conn):
-            return False
+            return nulla
         cur = conn.execute(
             "DELETE FROM clienti_prenotazioni WHERE id = ? AND fonte = 'manuale' AND canale = ? "
             "AND thefork_booking_id IS NULL AND preventivo_id IS NULL", (pren_id, CANALE_WALKIN))
         conn.commit()
-        return cur.rowcount == 1
+        tolta = cur.rowcount == 1
+        p = None if tolta else conn.execute(
+            "SELECT stato, thefork_booking_id FROM clienti_prenotazioni WHERE id = ? AND fonte = 'manuale' "
+            "AND canale = ? AND preventivo_id IS NULL", (pren_id, CANALE_WALKIN)).fetchone()
     finally:
         conn.close()
+    if tolta:
+        _ricontrolla_online()
+        return {"fatto": "tolta", "avviso": None}
+    if not p or not p["thefork_booking_id"] or p["stato"] in stati_srv.non_occupano():
+        return nulla        # non è (più) quella nata dal tavolo, o è già cancellata dal Planning
+    if not chi:
+        raise PrenotazioneErrore("Per cancellare un walk-in che è anche su TheFork serve sapere chi lo fa")
+    try:
+        r = _chiama(_rotte().cancella_prenotazione, pren_id=pren_id, user=chi)
+    finally:
+        _ricontrolla_online()
+    errore = ((r or {}).get("thefork") or {}).get("errore")
+    return {"fatto": "cancellata",
+            "avviso": ("Il walk-in è cancellato in TRGB ma è rimasto su TheFork: toglilo da TheFork Manager"
+                       if errore else None)}

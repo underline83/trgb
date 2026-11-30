@@ -21,6 +21,8 @@ Decisioni di Marco del 26/11 (Q #415, #416, #417, #418):
   passaggio»: solo per occupare il posto, con l'email di servizio fatta sul codice della scheda e senza
   telefono, così TheFork non scrive a chi è già seduto. Se TheFork non ha posto restano solo in TRGB
   (non c'è niente da togliergli). Interruttore: `thefork_invio_passaggio` (acceso se manca).
+- dal 30/11 chi inserisce una prenotazione può dire che resta solo in TRGB (`solo_trgb` del percorso unico →
+  `resta_in_trgb`): la usa la Comanda per i tavoli aperti senza prenotazione, finché il suo interruttore è spento.
 
 Provato dal vero il 26/11: senza email TheFork rifiuta (INVALID_CUSTOMER_EMAIL), fuori
 dalle fasce online rifiuta (NO_AVAILABILITY), l'ora va mandata con l'offset.
@@ -394,6 +396,25 @@ def dopo_creazione(pid: int) -> Dict[str, Any]:
         return invia(conn, pid)
     except Exception as e:  # noqa: BLE001  — mai far fallire il salvataggio in TRGB
         logger.exception("invio a TheFork #%s", pid)
+        return {"stato": "errore", "nota": str(e)[:200]}
+    finally:
+        conn.close()
+
+
+def resta_in_trgb(pid: int, perche: Optional[str] = None) -> Dict[str, Any]:
+    """Al posto di `dopo_creazione`, quando chi inserisce la prenotazione ha detto che a TheFork non deve
+    andare (2026-11-30: i tavoli aperti dalla Comanda finché il suo interruttore è spento). Prende il segno
+    «no» col perché: non parte adesso, non la riprende il giro della coda e non parte a una modifica.
+    Resta il «Riprova» a mano. Con l'invio a TheFork spento non scrive niente (TheFork non c'entra)."""
+    conn = get_clienti_conn()
+    try:
+        if not attivo(conn):
+            return {"stato": None, "nota": "invio a TheFork spento"}
+        nota = "Solo in TRGB: " + (" ".join(str(perche or "").split()) or "così ha chiesto chi l'ha inserita")
+        _segna(conn, pid, "no", nota)
+        return {"stato": "no", "nota": nota}
+    except Exception as e:  # noqa: BLE001  — mai far fallire il salvataggio in TRGB
+        logger.exception("resta in TRGB #%s", pid)
         return {"stato": "errore", "nota": str(e)[:200]}
     finally:
         conn.close()

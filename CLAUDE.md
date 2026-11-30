@@ -185,7 +185,7 @@ Se non sai a quale dimensione appartiene un valore che vuoi mostrare/scrivere, C
 La riga «Ultimo aggiornamento» contiene SOLO: cosa è da pushare adesso, cosa va verificato dopo l'ultimo push, le pendenze aperte che contano (~15 righe al massimo). A inizio sessione: `git status` + `git log` → ogni voce «DA PUSHARE» già committata si toglie dall'intestazione (resta nel corpo della sessione). Mai accodare in testa senza ripulire: a ottobre 2026 l'intestazione era arrivata a 15.000 caratteri di «DA PUSHARE» già in produzione da settimane.
 
 ### Archivio log
-`sessione.md` e `changelog.md` tengono ~3 mesi (`docs/convenzioni_wiki.md`). Quando la sessione più vecchia supera i 3 mesi, spostare le sessioni/rilasci vecchi in `docs/archive/*_archivio_AAAA-MM.md` e aggiungere il link in `## Storico` e in `docs/index.md`. Ultima archiviazione: 2026-10-02 (fino al 2026-06-30).
+`sessione.md` e `changelog.md` tengono ~3 mesi (`docs/convenzioni_wiki.md`). Quando la sessione più vecchia supera i 3 mesi, spostare le sessioni/rilasci vecchi in `docs/archive/*_archivio_AAAA-MM.md` e aggiungere il link in `## Storico` e in `docs/index.md`. Ultima archiviazione: 2026-11-30 (fino al 2026-08-31).
 
 ## Disciplina docs — capability tracciate per modulo (da audit autonomo 2026-05-19)
 

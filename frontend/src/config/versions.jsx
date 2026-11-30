@@ -415,6 +415,9 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   corrispettivi: {
+    // 4.16 (2026-11-30): conti iPratico — doppio turno sullo stesso tavolo: tanti conti quante
+    //   prenotazioni possibili → abbinati in ordine di orario e dati per sicuri (prima restavano
+    //   «da confermare»). abbinamento_conti_service._doppi_turni_in_ordine. Nessuna migrazione.
     // 4.15 (2026-11-19): Calendario chiusure — aperture straordinarie: clic su un giorno del giorno fisso
     //   lo apre (verde, giorni_aperti), lista con ×; Turni e Prenotazioni lo trattano come giorno normale.
     // 4.14 (2026-11-06): chiusure turno — lo storico (elenco, statistiche, giorni vecchi) solo ad
@@ -453,7 +456,7 @@ const MODULE_VERSIONS = {
     //   78gg "aperti" a 62-64gg reali, media €/gg passa da €1.325 a €1.667,
     //   YoY €/gg da +51% gonfiato a +17% reale. Config resta per altri
     //   consumer (CalendarView shading). Nessuna migrazione DB.
-    version: "4.15",
+    version: "4.16",
     label: "Gestione Vendite",
     status: "stabile",
     color: "green",

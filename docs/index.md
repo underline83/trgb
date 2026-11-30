@@ -16,8 +16,8 @@ Home del wiki di progetto. Ogni pagina di `docs/` è elencata qui, per argomento
 
 ## 📓 Log (append-only)
 
-- 📓 [changelog.md](changelog.md) — storico rilasci, formato Keep a Changelog, recenti in alto. Vivi gli ultimi ~3 mesi; il resto in [archive/changelog_archivio_2026-06.md](archive/changelog_archivio_2026-06.md) e [archive/changelog_archivio_2026-04.md](archive/changelog_archivio_2026-04.md).
-- 📓 [sessione.md](sessione.md) e [problemi.md](problemi.md) — vedi sopra. Sessioni vecchie in [archive/sessione_archivio_2026-06.md](archive/sessione_archivio_2026-06.md), [archive/sessione_archivio_59.md](archive/sessione_archivio_59.md) e [archive/sessione_archivio_39.md](archive/sessione_archivio_39.md).
+- 📓 [changelog.md](changelog.md) — storico rilasci, formato Keep a Changelog, recenti in alto. Vivi gli ultimi ~3 mesi; il resto in [archive/changelog_archivio_2026-08.md](archive/changelog_archivio_2026-08.md), [archive/changelog_archivio_2026-06.md](archive/changelog_archivio_2026-06.md) e [archive/changelog_archivio_2026-04.md](archive/changelog_archivio_2026-04.md).
+- 📓 [sessione.md](sessione.md) e [problemi.md](problemi.md) — vedi sopra. Sessioni vecchie in [archive/sessione_archivio_2026-08.md](archive/sessione_archivio_2026-08.md), [archive/sessione_archivio_2026-06.md](archive/sessione_archivio_2026-06.md), [archive/sessione_archivio_59.md](archive/sessione_archivio_59.md) e [archive/sessione_archivio_39.md](archive/sessione_archivio_39.md).
 - Il lint del wiki (`scripts/docs_lint.py`, warning-only in push.sh) tiene puliti link e index — v. [convenzioni_wiki.md](convenzioni_wiki.md) §Lint.
 
 ## 🏛 Architettura & convenzioni tecniche
@@ -85,6 +85,7 @@ Home del wiki di progetto. Ogni pagina di `docs/` è elencata qui, per argomento
 - 📄 [analisi_app_apple.md](analisi_app_apple.md) — analisi per l'app mobile (Capacitor / App Store).
 - 📄 [analisi_ipratico_cloud.md](analisi_ipratico_cloud.md) — API interna del back office iPratico: conti per tavolo con righe, collegamento ai clienti, idee per TRGB (2026-10-18).
 - 📄 [redesign_clienti_prenotazioni.md](redesign_clienti_prenotazioni.md) — redesign grafico di Clienti e Prenotazioni: audit, organizzazione, bozzetti scelti, avanzamento (dal 2026-10-19).
+- 📄 [revisione_home_2026-11-04.md](revisione_home_2026-11-04.md) — revisione dei widget della Home: analisi e decisioni di Marco (proposta B, card unica «Il turno», home 4.0–4.1; dal 2026-11-04).
 
 ## 📦 Materiali & varie
 

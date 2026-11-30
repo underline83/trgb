@@ -1,4 +1,4 @@
-# @version: v2.5 (2026-11-30) — uscita «pronta» segnata dalla cucina (segna_pronta), visibile su conto e tavoli; v2.3 (2026-11-24) — gli invii vanno in stampa (ponte): stato di stampa, ristampa, stampante del reparto; 2.2: chi è al tavolo e Prenotazioni
+# @version: v2.6 (2026-11-30) — chi si siede senza prenotazione resta solo in TRGB finché non si accende «anche su TheFork» (prenotazioni_thefork); conto annullato: il walk-in già su TheFork viene cancellato anche là; v2.5 (2026-11-30) — uscita «pronta» segnata dalla cucina (segna_pronta), visibile su conto e tavoli; v2.3 (2026-11-24) — gli invii vanno in stampa (ponte): stato di stampa, ristampa, stampante del reparto; 2.2: chi è al tavolo e Prenotazioni
 # -*- coding: utf-8 -*-
 """
 Comande — logica. Modulo: comande. [core]
@@ -55,6 +55,15 @@ prenotati; in ogni caso dovresti sistemare la cosa anche sulle prenotazioni»):
     Le scritture le fa prenotazioni_giorno_service con le funzioni del Planning.
     Se Prenotazioni dice di no (turno chiuso…) il conto va avanti lo stesso e lo dice
     (campo `avviso`). Si spegne da Impostazioni (prenotazioni_aggiorna).
+
+Dalla v2.6 — TheFork (30/11/2026). Dal 30/11 il Planning manda a TheFork anche i walk-in, per
+occupare il posto; passando dalle stesse funzioni lo faceva anche un tavolo aperto qui, e il
+conto annullato non lo ritirava più.
+    prenotazioni_thefork → spento (così nasce: la Comanda è in prova): chi si siede senza
+                  prenotazione resta solo in TRGB. Acceso: va anche a TheFork, come dal Planning
+    conto annullato o collegamento tolto → il walk-in nato dal conto sparisce se a TheFork non
+                  è mai arrivato; se c'è arrivato viene cancellato anche là (in TRGB resta
+                  fra le cancellate del giorno)
 """
 
 from __future__ import annotations
@@ -162,6 +171,7 @@ def impostazioni() -> Dict[str, Any]:
             "gruppi_reparto": _mappa_gruppi(conn),
             "coperto": _coperto_cfg(cfg),
             "prenotazioni_aggiorna": cfg.get("prenotazioni_aggiorna", "1") == "1",
+            "prenotazioni_thefork": cfg.get("prenotazioni_thefork", "0") == "1",
             "tasti_rapidi": _tasti(conn),
         }
     finally:
@@ -175,7 +185,7 @@ CHIAVI_CONFIG = {
     "uscita_food": "int:0:9", "uscita_beverage": "int:0:9", "uscita_servizio": "int:0:9",
     "reparto_food": "reparto", "reparto_beverage": "reparto", "reparto_servizio": "reparto",
     "coperto_attivo": "bool", "coperto_nome": "testo", "coperto_prezzo": "prezzo",
-    "prenotazioni_aggiorna": "bool",
+    "prenotazioni_aggiorna": "bool", "prenotazioni_thefork": "bool",
 }
 
 
@@ -534,6 +544,8 @@ def _non_coperto(r) -> None:
 
 TIPI_OSPITE = ("prenotazione", "walkin", "cliente", "nuovo")
 WALKIN = "Walk-in"
+# Il perché scritto sulla prenotazione che resta solo in TRGB (si legge sul suo segno nel Planning)
+SOLO_TRGB = "tavolo aperto dalla Comanda, che a TheFork non manda (Comanda › Impostazioni)"
 
 
 def _scrive_prenotazioni(conn, chi: Optional[Dict[str, Any]]) -> bool:
@@ -549,13 +561,16 @@ def _con_avviso(c: Dict[str, Any], avvisi: List[str]) -> Dict[str, Any]:
 
 def _sciogli(conn, c, chi: Optional[Dict[str, Any]], avvisi: List[str]) -> None:
     """Toglie chi è al tavolo. In Prenotazioni rimette com'era: il walk-in nato da questo conto
-    sparisce, una prenotazione che c'era già riprende lo stato e il tavolo di prima."""
+    sparisce (se era arrivato a TheFork viene cancellato anche là, e in TRGB resta fra le
+    cancellate), una prenotazione che c'era già riprende lo stato e il tavolo di prima."""
     if not (c["prenotazione_id"] or c["cliente_id"] or c["ospite"]):
         return
     if c["prenotazione_id"] and _scrive_prenotazioni(conn, chi):
         try:
             if c["pren_creata"]:
-                prenotazioni_giorno_service.togli_creata(c["prenotazione_id"])
+                esito = prenotazioni_giorno_service.togli_creata(c["prenotazione_id"], chi)
+                if esito.get("avviso"):
+                    avvisi.append(esito["avviso"])
             elif c["pren_stato_prima"]:
                 prenotazioni_giorno_service.rimetti(
                     c["prenotazione_id"], c["pren_stato_prima"], c["pren_tavolo_prima"], chi)
@@ -635,9 +650,11 @@ def _metti_al_tavolo(conn, conto_id: int, ospite: Optional[Dict[str, Any]],
     if not scrive:
         salva(None, cliente_id, etichetta)
         return
+    anche_thefork = _config(conn).get("prenotazioni_thefork", "0") == "1"
     try:
         p = pg.crea_al_tavolo(c["tavolo"], c["coperti"], chi, cliente_id=cliente_id,
-                              nome=ospite.get("nome"), cognome=cognome, telefono=ospite.get("telefono"))
+                              nome=ospite.get("nome"), cognome=cognome, telefono=ospite.get("telefono"),
+                              solo_trgb=None if anche_thefork else SOLO_TRGB)
     except pg.PrenotazioneErrore as e:
         if tipo == "nuovo":
             raise ComandaErrore(f"Cliente non creato: {e}")

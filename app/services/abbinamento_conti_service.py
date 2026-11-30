@@ -19,6 +19,11 @@ Regole dell'abbinamento automatico (decise con Marco 2026-10-18):
 - «sicuro» solo se il conto ha UNA prenotazione possibile e quella prenotazione
   UN solo conto possibile; altrimenti è una PROPOSTA da confermare con un tocco.
   TRGB non indovina mai da solo;
+- doppio turno sullo stesso tavolo (decisione Marco 2026-11-30): se sullo stesso
+  tavolo ci sono tanti conti quante prenotazioni possibili, si abbinano in ordine
+  di orario (primo conto ↔ prima prenotazione…) e valgono come «sicuri». Resta
+  proposta quando i numeri non tornano (2 prenotazioni e 1 conto), quando due
+  conti o due prenotazioni hanno lo stesso orario, o quando c'entra un altro tavolo;
 - quello che una persona ha deciso (manuale, di passaggio) non si tocca più.
 """
 
@@ -153,6 +158,51 @@ def _prenotazioni(conn_cli, data: str, turno: str, stati: Tuple[str, ...] = STAT
     return out
 
 
+def _doppi_turni_in_ordine(liberi: List[Dict[str, Any]], per_id: Dict[int, Dict[str, Any]],
+                           candidati: Dict[int, List[Tuple[int, int, int]]],
+                           per_pren: Dict[int, Set[int]]) -> Dict[int, int]:
+    """Doppi turni sullo stesso tavolo: {conto_id: prenotazione_id} abbinati in ordine di orario.
+
+    Un gruppo è l'insieme di conti e prenotazioni che si contendono a vicenda (ognuno è
+    possibile per l'altro). Il gruppo si abbina in ordine solo se:
+    - ha più di un conto, tutti sullo stesso tavolo, e tante prenotazioni quanti conti;
+    - gli orari di apertura dei conti sono tutti diversi, e così le ore delle prenotazioni;
+    - ogni coppia in ordine (primo conto ↔ prima prenotazione…) è tra quelle possibili.
+    Altrimenti il gruppo resta com'è (proposte da confermare).
+    """
+    conto = {c["id"]: c for c in liberi}
+    pren_di = {cid: {pid for _, _, pid in lst} for cid, lst in candidati.items()}
+    fatto: Dict[int, int] = {}
+    visti: Set[int] = set()
+    for partenza in pren_di:
+        if partenza in visti:
+            continue
+        gruppo_c, gruppo_p, coda = set(), set(), [partenza]
+        while coda:
+            cid = coda.pop()
+            if cid in gruppo_c:
+                continue
+            gruppo_c.add(cid)
+            for pid in pren_di.get(cid, ()):
+                gruppo_p.add(pid)
+                coda.extend(per_pren.get(pid, ()))
+        visti |= gruppo_c
+        if len(gruppo_c) < 2 or len(gruppo_c) != len(gruppo_p):
+            continue
+        if len({conto[cid]["_t"] for cid in gruppo_c}) != 1:
+            continue
+        ore_c = {cid: _minuti(conto[cid]["aperto_at"]) for cid in gruppo_c}
+        ore_p = {pid: _minuti_ora(per_id[pid]["ora_pasto"]) for pid in gruppo_p}
+        if None in ore_c.values() or None in ore_p.values():
+            continue
+        if len(set(ore_c.values())) != len(ore_c) or len(set(ore_p.values())) != len(ore_p):
+            continue
+        coppie = list(zip(sorted(gruppo_c, key=ore_c.get), sorted(gruppo_p, key=ore_p.get)))
+        if all(pid in pren_di[cid] for cid, pid in coppie):
+            fatto.update(coppie)
+    return fatto
+
+
 def abbina(data: str, turno: str) -> Dict[str, Any]:
     """Calcola turni e abbinamenti automatici dei conti di un giorno/turno. Idempotente."""
     conn_c = get_cassa_conti_conn()
@@ -215,6 +265,10 @@ def abbina(data: str, turno: str) -> Dict[str, Any]:
             assegnato_c[cid] = pid
             usate.add(pid)
 
+        # 3b) doppio turno sullo stesso tavolo: tanti conti quante prenotazioni → in ordine di orario
+        in_ordine = _doppi_turni_in_ordine(liberi, per_id, candidati, per_pren)
+        assegnato_c.update(in_ordine)
+
         sicuri = proposti = senza = 0
         for c in liberi:
             pid = assegnato_c.get(c["id"])
@@ -223,7 +277,8 @@ def abbina(data: str, turno: str) -> Dict[str, Any]:
                                "cliente_id = NULL WHERE id = ?", (c["id"],))
                 senza += 1
                 continue
-            sicuro = len(candidati.get(c["id"], [])) == 1 and len(per_pren.get(pid, ())) == 1
+            sicuro = c["id"] in in_ordine or (
+                len(candidati.get(c["id"], [])) == 1 and len(per_pren.get(pid, ())) == 1)
             stato = "auto" if sicuro else "proposto"
             conn_c.execute(
                 "UPDATE cassa_conti SET abbinamento = ?, prenotazione_id = ?, cliente_id = ?, "
