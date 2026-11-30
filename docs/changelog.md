@@ -3,6 +3,12 @@
 
 ---
 
+## 2026-11-30 — Prenotazioni 2.72: walk-in e «già al tavolo» occupano il posto anche su TheFork `[core]`
+
+### Cambiato
+- Domenica 29/11 cena TheFork ha venduto un tavolo da 3 alle 20:30 (#34776, prenotato alle 19:55) a sala piena: tre tavoli presi nella mezz'ora prima (due walk-in e una telefonata inserita già «al tavolo», 8 coperti) per TheFork erano liberi, perché non partivano. Da oggi partono (`thefork_invio_service`: `_di_passaggio`, `_cliente_di_passaggio`): email di servizio fatta sul codice della scheda e niente telefono, così TheFork non manda conferme a chi è seduto; l'ora è il primo quarto d'ora utile (come dal 28/11). «Al tavolo» parte solo se il pasto è oggi. Se TheFork risponde che non ha posto, la riga resta «solo in TRGB» senza coda. Interruttore `thefork_invio_passaggio` in `prenotazioni_config` (acceso se manca, nessuna migrazione). Test 43/43. Non provato dal vero.
+- Limite noto: su TheFork il tavolo lo sceglie TheFork, può non essere quello vero; conta che il posto sia occupato.
+
 ## 2026-11-29 — Prenotazioni 2.71: prenotazione e preventivo collegati si aggiornano a vicenda `[core]`
 
 ### Aggiunto

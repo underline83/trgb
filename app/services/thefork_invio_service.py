@@ -15,7 +15,12 @@ Decisioni di Marco del 26/11 (Q #415, #416, #417, #418):
 - a TheFork vanno sempre i dati della SCHEDA (nome, email, telefono), chi ha chiamato va
   in nota: TheFork riconosce il cliente da email o telefono e sovrascrive il resto;
 - i gruppi partono lo stesso: su TheFork nascono «da confermare», li conferma l'osteria;
-- walk-in, lista d'attesa e «in opzione» non partono (l'opzione parte quando è confermata).
+- lista d'attesa e «in opzione» non partono (l'opzione parte quando è confermata).
+- dal 30/11 partono anche i walk-in e le prenotazioni inserite già «al tavolo» (Marco: la sera del 29/11
+  TheFork ha venduto un tavolo da 3 perché tre tavoli presi così per lui erano liberi). Partono «di
+  passaggio»: solo per occupare il posto, con l'email di servizio fatta sul codice della scheda e senza
+  telefono, così TheFork non scrive a chi è già seduto. Se TheFork non ha posto restano solo in TRGB
+  (non c'è niente da togliergli). Interruttore: `thefork_invio_passaggio` (acceso se manca).
 
 Provato dal vero il 26/11: senza email TheFork rifiuta (INVALID_CUSTOMER_EMAIL), fuori
 dalle fasce online rifiuta (NO_AVAILABILITY), l'ora va mandata con l'offset.
@@ -53,6 +58,8 @@ _cache_modello: Dict[str, Any] = {"quando": 0.0, "regex": []}
 FONTI_TRGB = ("manuale", "sito")
 # Tengono il tavolo in TRGB ma verso TheFork aspettano: partono quando diventano confermate.
 SOSPESE = ("OPTION", "WAITLIST", "REQUESTED")
+# Già in sala: partono «di passaggio», solo se il pasto è oggi.
+AL_TAVOLO = ("ARRIVED", "PARTIALLY_ARRIVED", "SEATED")
 
 
 def _di_trgb(p) -> bool:
@@ -234,19 +241,44 @@ def _codice(e: tf.TheForkErroreAPI) -> str:
     return m.group(1) if m else ""
 
 
-def _va_mandata(p) -> Optional[str]:
+def _di_passaggio(p) -> bool:
+    """Walk-in, o inserita quando era già al tavolo: va a TheFork solo per occupare il posto."""
+    return (p["canale"] or "") == "Walk-in" or p["stato"] in AL_TAVOLO
+
+
+def _cliente_di_passaggio(conn, c) -> Dict[str, Any]:
+    """Per chi è già in sala: email di servizio sul codice della scheda e niente telefono (TheFork non gli scrive)."""
+    modello = _cfg(conn, "thefork_email_servizio")
+    if not modello or "{numero}" not in modello:
+        raise ValueError("l'email di servizio non è impostata")
+    nome, cognome = (c["nome"] or "").strip(), (c["cognome"] or "").strip()
+    if not cognome and not nome:
+        raise ValueError("il cliente non ha un nome")
+    return {"dati": {"email": modello.replace("{numero}", f"00{int(c['id']):08d}"),
+                     "firstName": nome or SENZA_NOME, "lastName": cognome or SENZA_NOME,
+                     "locale": _lingua(c["lingua"], None), "civility": _titolo(conn, c["titolo"])},
+            "servizio": True}
+
+
+def _va_mandata(p, conn=None) -> Optional[str]:
     """None se la prenotazione deve andare su TheFork, altrimenti il perché no."""
     if p["thefork_booking_id"]:
         return "già su TheFork"
     if not _di_trgb(p):
         return "non è nata in TRGB"
-    if (p["canale"] or "") == "Walk-in":
-        return "walk-in"
-    if p["stato"] != "RECORDED":
+    oggi = datetime.now().strftime("%Y-%m-%d")
+    if _di_passaggio(p):
+        if conn is not None and _cfg(conn, "thefork_invio_passaggio", "1") != "1":
+            return "walk-in" if (p["canale"] or "") == "Walk-in" else "stato " + str(p["stato"])
+        if p["stato"] not in ("RECORDED", *AL_TAVOLO):
+            return "stato " + str(p["stato"])
+        if p["stato"] in AL_TAVOLO and (p["data_pasto"] or "")[:10] != oggi:
+            return "stato " + str(p["stato"])
+    elif p["stato"] != "RECORDED":
         return "stato " + str(p["stato"])
     if not p["cliente_id"]:
         return "senza cliente"
-    if (p["data_pasto"] or "") < datetime.now().strftime("%Y-%m-%d"):
+    if (p["data_pasto"] or "") < oggi:
         return "data passata"
     return None
 
@@ -256,9 +288,10 @@ def invia(conn, pid: int) -> Dict[str, Any]:
     p = conn.execute("SELECT * FROM clienti_prenotazioni WHERE id = ?", (pid,)).fetchone()
     if not p:
         return {"stato": None, "nota": "prenotazione non trovata"}
-    perche_no = _va_mandata(p)
+    perche_no = _va_mandata(p, conn)
+    passaggio = not perche_no and _di_passaggio(p)
     if perche_no:
-        # Walk-in: fuori senza segno. Opzione, lista d'attesa e richiesta dal sito: «sospesa», parte quando
+        # Opzione, lista d'attesa e richiesta dal sito: «sospesa», parte quando
         # diventa confermata. (Il segno serve anche a non mandare, alla prima modifica, le prenotazioni a mano
         # di prima del 26/11.)
         if p["stato"] in SOSPESE and not p["thefork_booking_id"] and _di_trgb(p):
@@ -270,7 +303,8 @@ def invia(conn, pid: int) -> Dict[str, Any]:
         return {"stato": p["thefork_invio"], "nota": perche_no}
     c = conn.execute("SELECT * FROM clienti WHERE id = ?", (p["cliente_id"],)).fetchone()
     try:
-        c = _completa_da_thefork(conn, c)
+        if not passaggio:
+            c = _completa_da_thefork(conn, c)
     except tf.TheForkNonConfigurato as e:
         _segna(conn, pid, "da_mandare", str(e))
         return {"stato": "da_mandare", "nota": str(e)}
@@ -278,8 +312,11 @@ def invia(conn, pid: int) -> Dict[str, Any]:
         _segna(conn, pid, "da_mandare", f"TheFork non raggiungibile ({e.status}): si riprova")
         return {"stato": "da_mandare", "nota": str(e)[:120]}
     try:
-        cli = _cliente_per_thefork(conn, c)
+        cli = _cliente_di_passaggio(conn, c) if passaggio else _cliente_per_thefork(conn, c)
     except (ValueError, TypeError) as e:
+        if passaggio:
+            _segna(conn, pid, "no", f"Solo in TRGB: {e}")
+            return {"stato": "no", "nota": str(e)}
         # Manca qualcosa sulla scheda (telefono, email, nome): resta in coda e parte da sola
         # appena la scheda viene completata (2026-11-26: Marco aveva aggiunto il numero dopo, ed era rimasta ferma).
         _segna(conn, pid, "da_mandare", f"{_MANCA}{e}: parte appena la scheda è completa")
@@ -317,17 +354,24 @@ def invia(conn, pid: int) -> Dict[str, Any]:
                 _segna(conn, pid, "no", "Solo in TRGB: TheFork chiede la garanzia con carta e il cliente non ha un'email")
                 return {"stato": "no", "nota": "garanzia con carta senza email"}
             nota = "Da confermare su TheFork Manager" if r.get("status") == "REQUESTED" else None
+            if passaggio:
+                nota = " · ".join(x for x in (nota, "Su TheFork solo per occupare il posto") if x)
             if ora_tf != str(p["ora_pasto"])[:5]:
                 nota = " · ".join(x for x in (nota, f"Su TheFork alle {ora_tf}: l'ora vera era già passata") if x)
             _segna(conn, pid, "inviata", nota, uuid)
             _segna_ora(conn, pid, ora_tf)
-            tf.dimentica_telefono(dati.get("phone"))   # la prossima ricerca di quel numero vede anche questa
+            if dati.get("phone"):
+                tf.dimentica_telefono(dati.get("phone"))   # la prossima ricerca di quel numero vede anche questa
         return {"stato": "inviata", "nota": nota, "uuid": uuid}
     except tf.TheForkNonConfigurato as e:
         _segna(conn, pid, "da_mandare", str(e))
         return {"stato": "da_mandare", "nota": str(e)}
     except tf.TheForkErroreAPI as e:
         codice = _codice(e)
+        if codice in _RIPROVA and passaggio:
+            # Chi è già in sala non aspetta che l'orario riapra: TheFork lì non ha posto da vendere
+            _segna(conn, pid, "no", "Solo in TRGB: a quell'ora TheFork non aveva posto da vendere")
+            return {"stato": "no", "nota": codice}
         if codice in _RIPROVA:
             _segna(conn, pid, "da_mandare", "Orario non prenotabile online: parte quando riapre")
             return {"stato": "da_mandare", "nota": codice}
@@ -403,7 +447,7 @@ def dopo_modifica(pid: int, prima: Dict[str, Any]) -> Dict[str, Any]:
         if inv in ("da_mandare", "sospesa") and p["stato"] in ("CANCELED", "REFUSED", "NO_SHOW"):
             _segna(conn, pid, "no", "Rifiutata prima di partire" if p["stato"] == "REFUSED" else "Cancellata prima di partire")
             return {"stato": "no"}
-        if not p["thefork_booking_id"] and p["stato"] == "RECORDED" and inv in ("da_mandare", "sospesa"):
+        if not p["thefork_booking_id"] and p["stato"] in ("RECORDED", *AL_TAVOLO) and inv in ("da_mandare", "sospesa"):
             return invia(conn, pid)   # confermata un'opzione, o cambiato orario a una in coda
         return {"stato": inv}
     except Exception as e:  # noqa: BLE001

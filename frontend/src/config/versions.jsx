@@ -620,6 +620,9 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.54 (2026-11-30): connettore 1.26 — whatsapp_invia: Q scrive al cliente su WhatsApp dal numero del locale (YCloud,
+    //   clienti_whatsapp_service.invia_testo come la pagina), anteprima + codice, poi il «manda» di Marco; admin con
+    //   «WhatsApp · scrivere»; solo entro 24 ore dall'ultimo messaggio del cliente (Marco 30/11).
     // 3.53 (2026-11-29): rubrica del telefono — entra anche chi ha una prenotazione non cancellata, fino a N giorni dopo
     //   la data (rubrica_giorni_prenotazione, default 3, mig 260; Marco 29/11). ClientiRubrica: campo dei giorni.
     // 3.52 (2026-11-29): pagina 💬 WhatsApp (ClientiWhatsAppChat 1.2) — «Ordina per»: stato, ultimo messaggio, ultimo
@@ -770,7 +773,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.53",
+    version: "3.54",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -958,7 +961,10 @@ const MODULE_VERSIONS = {
     //   uno passano all'altro (e a TheFork); prenotazione confermata con preventivo da confermare → si conferma da solo
     //   se il menù è scelto, altrimenti avviso; prenotazione cancellata → avviso. Etichetta «Preventivo · Jolly» e
     //   menù dell'evento nel suo riquadro in Servizio e in «Modifica».
-    version: "2.71",
+    // 2.72 (2026-11-30): walk-in e prenotazioni inserite già «al tavolo» partono per TheFork solo per occupare il posto
+    //   (email di servizio sul codice della scheda, niente telefono: TheFork non scrive a chi è seduto). Se TheFork non ha
+    //   posto restano solo in TRGB. Marco 30/11, dopo il tavolo da 3 venduto da TheFork la sera del 29 a sala piena.
+    version: "2.72",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

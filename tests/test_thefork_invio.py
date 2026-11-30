@@ -181,13 +181,45 @@ class Invio(Base):
         self.assertEqual(invio.giro_coda(), {"provate": 0, "inviate": 0})
 
     def test_chi_non_parte(self):
-        for kw, atteso in (({"canale": "Walk-in"}, None), ({"stato": "WAITLIST"}, "sospesa"), ({"stato": "OPTION"}, "sospesa")):
+        for kw, atteso in (({"stato": "LEFT"}, None), ({"stato": "WAITLIST"}, "sospesa"), ({"stato": "OPTION"}, "sospesa")):
             pid = self.pren(**kw)
             invio.dopo_creazione(pid)
             self.assertEqual(self.riga(pid)["thefork_invio"], atteso, kw)
         self.assertEqual([c for c in self.chiamate if c[0] == "POST"], [])
         pid = self.pren(cliente=3)                                          # né email né telefono
         self.assertEqual(invio.dopo_creazione(pid)["stato"], "inviata")     # dal 27/11 senza recapiti parte lo stesso (email di servizio col codice della scheda)
+
+    def test_walk_in_e_gia_al_tavolo_occupano_il_posto(self):
+        oggi = date.today().isoformat()
+        for kw in ({"canale": "Walk-in", "stato": "SEATED", "data": oggi}, {"stato": "SEATED", "data": oggi},
+                   {"canale": "Walk-in"}):
+            pid = self.pren(**kw)
+            self.assertEqual(invio.dopo_creazione(pid)["stato"], "inviata", kw)
+            corpo = [c for c in self.chiamate if c[0] == "POST"][-1][2]
+            self.assertEqual(corpo["customer"]["email"], "casella+0000000001@esempio.it")   # codice della scheda
+            self.assertNotIn("phone", corpo["customer"])                                    # TheFork non gli scrive
+            self.assertEqual([c for c in self.chiamate if c[0] == "QUERY"], [])
+            self.assertIn("solo per occupare il posto", self.riga(pid)["thefork_invio_nota"])
+        # al tavolo ma non oggi: non parte
+        pid = self.pren(stato="SEATED")
+        invio.dopo_creazione(pid)
+        self.assertIsNone(self.riga(pid)["thefork_invio"])
+
+    def test_walk_in_senza_posto_su_thefork_resta_in_trgb(self):
+        self.modo = "chiuso"
+        pid = self.pren(canale="Walk-in", stato="SEATED", data=date.today().isoformat())
+        self.assertEqual(invio.dopo_creazione(pid)["stato"], "no")
+        self.assertEqual(invio.giro_coda()["provate"], 0)                                   # non resta in coda
+
+    def test_walk_in_con_interruttore_spento(self):
+        c = self.conn()
+        c.execute("INSERT INTO prenotazioni_config VALUES ('thefork_invio_passaggio','0','')")
+        c.commit()
+        c.close()
+        pid = self.pren(canale="Walk-in", stato="SEATED", data=date.today().isoformat())
+        invio.dopo_creazione(pid)
+        self.assertIsNone(self.riga(pid)["thefork_invio"])
+        self.assertEqual([c for c in self.chiamate if c[0] == "POST"], [])
 
     def test_solo_cognome_va_col_trattino(self):
         """26/11, opzione A di Marco: «Devasini» non deve finire in nome e cognome."""
