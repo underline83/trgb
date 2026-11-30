@@ -57,9 +57,12 @@ const MODULES_MENU = {
     title: "Gestione Cucina", icon: "\uD83D\uDCD8", go: "/ricette",
     color: "bg-orange-50 border-orange-200 text-orange-900", hoverBg: "hover:bg-orange-50",
     sub: [
-      { label: "Dashboard Cucina", go: "/cucina/dashboard" },
-      { label: "Oggi (checklist)", go: "/cucina/mobile/oggi" },
-      { label: "Frigoriferi e scorte", go: "/cucina/mobile/frigo" },
+      // 2026-11-30: `sub` esplicito = quello della route (App.jsx). Dal path l'Header ricavava
+      // «dashboard» (che è il Food Cost) e «mobile» (che non esiste): sala e sommelier vedevano
+      // Oggi e Frigoriferi e al tocco tornavano in Home.
+      { label: "Dashboard Cucina", go: "/cucina/dashboard", sub: "cucina_dashboard" },
+      { label: "Oggi (checklist)", go: "/cucina/mobile/oggi", sub: "cucina_dashboard" },
+      { label: "Frigoriferi e scorte", go: "/cucina/mobile/frigo", sub: "cucina_dashboard" },
       { label: "Lista Spesa",   go: "/cucina/spesa" },
       // Produzioni e codice lotto (2026-11-26): ruoli dalla matrice Moduli, ricette/produzioni
       { label: "Produzioni e lotti", go: "/cucina/produzioni", sub: "produzioni" },
@@ -68,10 +71,9 @@ const MODULES_MENU = {
       { label: "Matching",      go: "/ricette/matching",   check: "admin" },
       { label: "Dashboard FC",  go: "/ricette/dashboard" },
       // Selezioni del giorno: gestite qui dentro (sessione 2026-04-20 — niente tile a sé in Home)
-      { label: "Selezioni · Macellaio", go: "/selezioni/macellaio", roles: ["admin", "chef", "sous_chef", "sala", "sommelier", "capo_sala"] },
-      { label: "Selezioni · Pescato",   go: "/selezioni/pescato", roles: ["admin", "chef", "sous_chef", "sala", "sommelier", "capo_sala"] },
-      { label: "Selezioni · Salumi",    go: "/selezioni/salumi", roles: ["admin", "chef", "sous_chef", "sala", "sommelier", "capo_sala"] },
-      { label: "Selezioni · Formaggi",  go: "/selezioni/formaggi", roles: ["admin", "chef", "sous_chef", "sala", "sommelier", "capo_sala"] },
+      // 2026-11-30: una voce sola (prima 4, una per zona, e mancavano i Piatti del giorno):
+      // le zone si scelgono dentro la pagina. /selezioni rimanda alla prima zona.
+      { label: "Selezioni del giorno", go: "/selezioni", roles: ["admin", "chef", "sous_chef", "sala", "sommelier", "capo_sala"] },
       { label: "Menu Carta",    go: "/menu-carta", roles: ["admin", "chef", "sous_chef"] },
       { label: "Controllo menu", go: "/cucina/controllo-menu", roles: ["admin"] },
       { label: "Piatti che vanno", go: "/cucina/piatti", roles: ["admin", "chef", "sous_chef"] },

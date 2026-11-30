@@ -1,4 +1,4 @@
-# @version: v1.1 — titolo e lista d'attesa nella prenotazione, niente anticipo massimo (2026-11-27); v1.0 endpoint pubblici (2026-10-20, mig 205)
+# @version: v1.2 — provenienza (da/ref) nella prenotazione (2026-11-30); v1.1 — titolo e lista d'attesa nella prenotazione, niente anticipo massimo (2026-11-27); v1.0 endpoint pubblici (2026-10-20, mig 205)
 # -*- coding: utf-8 -*-
 """
 Prenotazioni dal sito — endpoint PUBBLICI (senza login) — Modulo: prenotazioni — [core]
@@ -137,6 +137,8 @@ class PrenotaReq(BaseModel):
     titolo: Optional[str] = None        # Sig. / Sig.ra… (facoltativo, va anche a TheFork)
     lista_attesa: bool = False          # orario non libero: il cliente chiede la lista d'attesa
     menu_scelta: Optional[str] = None   # menù particolare del giorno: 'menu' | 'carta' (2026-11-29)
+    da: Optional[str] = None            # provenienza dal link: ?da= o utm_source (2026-11-30)
+    ref: Optional[str] = None           # dominio da cui arriva il browser (o ?ref= del sito che incorpora)
     privacy: bool = False
     sito_web: Optional[str] = None      # esca: un umano non la vede né la compila
     aperto_ms: Optional[int] = None     # millisecondi passati sul modulo
@@ -154,7 +156,10 @@ def prenota(req: PrenotaReq, request: Request):
     if not _conta(ip, "ip_invii") or not _conta("".join(c for c in req.telefono if c.isdigit())[-9:], "tel_invii"):
         raise HTTPException(429, {"campo": "troppe"})
     try:
-        return sito.crea(req.model_dump() if hasattr(req, "model_dump") else req.dict())
+        dati = req.model_dump() if hasattr(req, "model_dump") else req.dict()
+        dati["da"], dati["ref"] = (dati.get("da") or "")[:60] or None, (dati.get("ref") or "")[:120] or None
+        dati["dominio"] = request.url.hostname   # prenota.tregobbi.it: chi arriva da tregobbi.it è «sito»
+        return sito.crea(dati)
     except ValueError as e:
         raise HTTPException(400, {"campo": str(e)})
     except sito.NonDisponibile as e:

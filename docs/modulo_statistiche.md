@@ -296,3 +296,9 @@ Endpoint 13 `GET /statistiche/sito?giorni=N&a=AAAA-MM-GG` (admin, come tutto il 
 | Codice | Cosa fa | Riferimento | Audience | Docs |
 |---|---|---|---|---|
 | C-ST-SITO | Visite del sito (viste, visitatori, pagine, lingue, provenienze, dispositivi, clic per obiettivo) contro il periodo prima, con clic su Prenota accanto alle prenotazioni dal sito | `statistiche_router.py:sito_visite`, `StatisticheSito.jsx` | admin | 🆕 |
+
+Endpoint 16 `GET /statistiche/canali/?dal=&al=` (admin, 2026-11-30): da dove arrivano le prenotazioni. Legge in sola lettura `clienti.sqlite3` (prenotazioni sul giorno del pasto, lista d'attesa esclusa) e raggruppa per canale: **noi** (Telefono, WhatsApp, Email dal form; «Offline» = scritte su TheFork Manager; «TheFork Manager API» = mandate da TRGB), **walk-in**, **TheFork e portali** (TheFork, TripAdvisor, Michelin), **sito** (Booking Module = widget TheFork; widget TRGB per provenienza). Per gruppo e voce: prenotazioni, coperti senza annullate, quota coperti, % annullate (CANCELED, REFUSED), % no-show, contro lo stesso periodo dell'anno prima. Sotto, il sito per provenienza: visitatori per ingresso e quanti aprono «Prenota» (`sito_visite_service.ingressi`, modulo sito) accanto alle prenotazioni del widget TRGB per `provenienza` (giorno in cui si prenota). Classificazione unica: `prenotazioni_inserimento_service.provenienza`. Pagina `StatisticheCanali.jsx`, linguetta «Canali» se il modulo prenotazioni è attivo.
+
+| Codice | Cosa fa | Riferimento | Audience | Docs |
+|---|---|---|---|---|
+| C-ST-CANALI | Canali delle prenotazioni (noi, walk-in, TheFork e portali, sito) con coperti, quota, annullate, no-show contro l'anno prima; sito per provenienza (visitatori → aprono Prenota → prenotano) | `statistiche_router.py:canali`, `StatisticheCanali.jsx` | admin | 🆕 2026-11-30 |

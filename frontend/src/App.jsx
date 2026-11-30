@@ -212,6 +212,7 @@ const StatisticheCoperti = lazy(() => import("./pages/statistiche/StatisticheCop
 const StatisticheStorico = lazy(() => import("./pages/statistiche/StatisticheStorico"));
 const StatisticheSito = lazy(() => import("./pages/statistiche/StatisticheSito"));
 const StatisticheServizio = lazy(() => import("./pages/statistiche/StatisticheServizio"));
+const StatisticheCanali = lazy(() => import("./pages/statistiche/StatisticheCanali"));
 
 // Fallback per Suspense: TrgbLoader centrato nello spazio tra Header e il banner update
 function RouteFallback() {
@@ -531,6 +532,7 @@ export default function App() {
         <Route path="/statistiche/storico" element={<ProtectedRoute module="statistiche"><StatisticheStorico /></ProtectedRoute>} />
         <Route path="/statistiche/servizio" element={<ProtectedRoute module="statistiche"><StatisticheServizio /></ProtectedRoute>} />
         <Route path="/statistiche/sito" element={<ProtectedRoute module="statistiche"><StatisticheSito /></ProtectedRoute>} />
+        <Route path="/statistiche/canali" element={<ProtectedRoute module="statistiche"><StatisticheCanali /></ProtectedRoute>} />
 
         {/* --- DIPENDENTI (modulo top-level) ---
              PERMESSI (2026-09-01): fino a oggi queste route dichiaravano solo

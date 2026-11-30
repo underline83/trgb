@@ -1,4 +1,4 @@
-// @version: v2.3 — avviso se la stampa è ferma; 2.2: più tavoli nello schermo; all'apertura chi è al tavolo: prenotato, walk-in, cliente, cliente nuovo (2026-11-24)
+// @version: v2.5 — «pronta» sul tavolo quando la cucina ha segnato pronta l'ultima uscita andata (2026-11-30); v2.3 — avviso se la stampa è ferma; 2.2: più tavoli nello schermo; all'apertura chi è al tavolo: prenotato, walk-in, cliente, cliente nuovo (2026-11-24)
 // Modulo: comande
 // La mappa riusa le forme della piantina di Prenotazioni: stessi tavoli, stesso disegno
 // (li disegna l'Editor Tavoli; qui si leggono dal servizio platform tavoli_sala_service).
@@ -55,12 +55,14 @@ function rigaUscite(c) {
   if (!c.uscite_tot) return c.da_inviare ? "da inviare" : "";
   if (!c.uscita_andata) return `Uscita ${c.uscita_attende} di ${c.uscite_tot} · attende`;
   const m = c.minuti_andata ?? null;
+  if (c.uscita_pronta) return `Uscita ${c.uscita_andata} di ${c.uscite_tot} · PRONTA`;
   return `Uscita ${c.uscita_andata} di ${c.uscite_tot}${m === null ? "" : ` · ${durata(m)}`}`;
 }
 // In mappa c'è poco posto: «3/4 · 17′» = andata la 3 di 4, da 17 minuti (il colore dice se una attende).
 function rigaUsciteCorta(c) {
   if (!c.uscite_tot) return c.da_inviare ? "da inviare" : "aperto";
   const m = c.minuti_andata ?? null;
+  if (c.uscita_pronta) return `${c.uscita_andata}/${c.uscite_tot} · PRONTA`;
   return `${c.uscita_andata || 0}/${c.uscite_tot}${m === null ? "" : ` · ${m}′`}`;
 }
 
@@ -352,7 +354,7 @@ export default function ComandeTavoli() {
                       {c ? (
                         <div className="mt-1 text-[11px] leading-snug">
                           {c.ospite && <div className="truncate font-semibold text-brand-ink">{c.ospite}</div>}
-                          <div className="truncate font-semibold">
+                          <div className={`truncate font-semibold ${c.uscita_pronta ? "rounded bg-emerald-700 px-1 text-white" : ""}`}>
                             <span className="md:hidden">{rigaUsciteCorta(c)}</span>
                             <span className="hidden md:inline">{rigaUscite(c) || "aperto"}</span>
                           </div>

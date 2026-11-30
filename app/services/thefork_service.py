@@ -695,6 +695,17 @@ def _sincronizza_prenotazione(conn, uuid: str, solo_se_cambia: bool = False) -> 
     cliente_id = None
     note_cliente = ""
     cust_uuid = r.get("customerUuid")
+    # Mandata da TRGB: il cliente è già quello della scheda di TRGB (tieni_trgb lo tiene). Non si chiede a TheFork
+    # e non si crea una scheda: per chi non ha telefono né email vera (walk-in, «già al tavolo») ne nasceva una
+    # nuova, vuota, a ogni prenotazione (stress test del 30/11: 10 schede orfane su 10 prenotazioni).
+    try:
+        mandata = conn.execute(
+            "SELECT 1 FROM clienti_prenotazioni WHERE thefork_booking_id = ? AND thefork_invio = 'inviata'",
+            (rec["thefork_booking_id"],)).fetchone()
+    except Exception:  # noqa: BLE001  (colonna non ancora creata)
+        mandata = None
+    if mandata:
+        cust_uuid = None
     if cust_uuid:
         c = api_get(f"/v1/customers/{cust_uuid}")
         if c:

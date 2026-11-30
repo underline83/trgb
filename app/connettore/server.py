@@ -1172,7 +1172,7 @@ def _strumenti_prenotazioni(mcp: MCPServer) -> None:
         if any(k in campi for k in ("data_pasto", "ora_pasto", "pax")):
             posto = rotte.get_motore_verifica(
                 data=dopo["data_pasto"], turno=dopo["turno"], pax=dopo["pax"],
-                ora=(dopo.get("ora_pasto") or "")[:5], escludi_id=id, user=user)
+                ora=(dopo.get("ora_pasto") or "")[:5], escludi_id=id, durata=None, user=user)
             if not posto.get("entra"):
                 fuori = posto.get("gia_fuori") or 0
                 out["avviso_tavoli"] = (

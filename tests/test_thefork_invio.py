@@ -196,7 +196,7 @@ class Invio(Base):
             pid = self.pren(**kw)
             self.assertEqual(invio.dopo_creazione(pid)["stato"], "inviata", kw)
             corpo = [c for c in self.chiamate if c[0] == "POST"][-1][2]
-            self.assertEqual(corpo["customer"]["email"], "casella+0000000001@esempio.it")   # codice della scheda
+            self.assertEqual(corpo["customer"]["email"], f"casella+01{pid:08d}@esempio.it")   # codice della prenotazione
             self.assertNotIn("phone", corpo["customer"])                                    # TheFork non gli scrive
             self.assertEqual([c for c in self.chiamate if c[0] == "QUERY"], [])
             self.assertIn("solo per occupare il posto", self.riga(pid)["thefork_invio_nota"])
@@ -204,6 +204,14 @@ class Invio(Base):
         pid = self.pren(stato="SEATED")
         invio.dopo_creazione(pid)
         self.assertIsNone(self.riga(pid)["thefork_invio"])
+
+    def test_due_walk_in_sulla_stessa_scheda_hanno_email_diverse(self):
+        oggi = date.today().isoformat()
+        a, b = self.pren(canale="Walk-in", stato="SEATED", data=oggi), self.pren(canale="Walk-in", stato="SEATED", data=oggi)
+        invio.dopo_creazione(a)
+        invio.dopo_creazione(b)
+        email = [c[2]["customer"]["email"] for c in self.chiamate if c[0] == "POST"]
+        self.assertEqual(len(set(email)), 2)
 
     def test_walk_in_senza_posto_su_thefork_resta_in_trgb(self):
         self.modo = "chiuso"

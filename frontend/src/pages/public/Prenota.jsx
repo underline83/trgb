@@ -1,4 +1,4 @@
-// @version: v2.1 — menù particolare del giorno: «solo questo menù» (si vede tutto e si conferma) o «menù o carta» (2026-11-29); v2.0 — veste del sito (EB Garamond + Courier Prime serviti da TRGB, carta/inchiostro/ottone), 6 lingue, solo orari liberi + lista d'attesa, titolo facoltativo, giorni pieni apribili per la lista (2026-11-28, Prenotazioni fase 3, proposta A); v1.3 — mesi senza limite di anticipo (2026-11-27); v1.2 — PrenotaIncorporata: il widget dentro altre pagine pubbliche (gift card /regalo), con nota precompilata (2026-10-25); v1.1 — indirizzo dedicato prenota.<dominio>: API sullo stesso indirizzo (/api/public/prenota); v1.0 — prenotazioni dal sito (2026-10-20, mig 205)
+// @version: v2.2 — provenienza: ?da= / utm_source del link, ?ref= del sito che incorpora, altrimenti il sito da cui si arriva (2026-11-30); v2.1 — menù particolare del giorno: «solo questo menù» (si vede tutto e si conferma) o «menù o carta» (2026-11-29); v2.0 — veste del sito (EB Garamond + Courier Prime serviti da TRGB, carta/inchiostro/ottone), 6 lingue, solo orari liberi + lista d'attesa, titolo facoltativo, giorni pieni apribili per la lista (2026-11-28, Prenotazioni fase 3, proposta A); v1.3 — mesi senza limite di anticipo (2026-11-27); v1.2 — PrenotaIncorporata: il widget dentro altre pagine pubbliche (gift card /regalo), con nota precompilata (2026-10-25); v1.1 — indirizzo dedicato prenota.<dominio>: API sullo stesso indirizzo (/api/public/prenota); v1.0 — prenotazioni dal sito (2026-10-20, mig 205)
 // Modulo: prenotazioni — [core]
 // Pagina pubblica /prenota (anche dentro il sito in iframe) e /prenota/annulla/:token.
 // Senza login: usa fetch diretto. Se nel browser c'è il token di un admin lo manda,
@@ -303,6 +303,18 @@ function linguaIniziale() {
     || linguaDa(navigator.language) || "en";
 }
 
+/** Da dove arriva chi prenota (2026-11-30): ?da= o utm_source del link (es. ?da=instagram),
+ *  ?ref= che passa il sito quando incorpora il widget, altrimenti il dominio da cui arriva il browser.
+ *  Si legge una volta all'apertura; il nome giusto (instagram, google, sito…) lo decide il backend. */
+const PROVENIENZA = (() => {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    let ref = q.get("ref");
+    if (!ref && document.referrer) ref = new URL(document.referrer).hostname;
+    return { da: q.get("da") || q.get("utm_source") || null, ref: ref || null };
+  } catch { return { da: null, ref: null }; }
+})();
+
 function useAltezzaIframe(ref) {
   useEffect(() => {
     if (window.parent === window || !ref.current || typeof ResizeObserver === "undefined") return;
@@ -437,7 +449,8 @@ function Prenotazione({ notaIniziale = "" }) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...f, titolo: f.titolo || null, data, ora, pax, lingua, lista_attesa: !!inAttesa,
-          menu_scelta: menuInfo ? menuScelta : null, aperto_ms: Date.now() - aperto.current }),
+          menu_scelta: menuInfo ? menuScelta : null, aperto_ms: Date.now() - aperto.current,
+          da: PROVENIENZA.da, ref: PROVENIENZA.ref }),
       });
       const d = await r.json();
       if (r.ok) { setFatto(d); return; }

@@ -90,6 +90,7 @@ File: [`docs/snippet/sito_visite.js`](snippet/sito_visite.js). Va nel `<head>` o
 | C-SI-003 | Riepilogo di un periodo contro il precedente (viste, visitatori, pagine, lingue, provenienze, dispositivi, campagne, ore, clic) | `sito_visite_service.py:riepilogo` | admin | 🆕 |
 | C-SI-004 | Pagina Statistiche › Sito con clic su Prenota accanto alle prenotazioni dal sito | `statistiche_router.py:sito_visite`, `StatisticheSito.jsx` | admin | 🆕 |
 | C-SI-005 | Strumento MCP `visite_sito_riepilogo` (sola lettura) | `connettore/server.py:_strumenti_sito` | admin (Q) | 🆕 |
+| C-SI-006 | Ingressi: per ogni visitatore del giorno il primo evento dice da dove è entrato (provenienza + utm_source) e se poi apre «Prenota»; alla chiusura del giorno resta solo il totale per provenienza (`sito_giorni` dimensioni `ingresso` e `ingresso_prenota`, valore «provenienza \| utm»), dal 2026-11-30. Lo usa Statistiche › Canali | `sito_visite_service._ingressi_grezzi`, `ingressi` | admin | 🆕 2026-11-30 |
 
 ## 8. Prove dopo il push
 

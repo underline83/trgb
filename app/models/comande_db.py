@@ -1,4 +1,4 @@
-# @version: v2.3 (2026-11-24) — stato di stampa degli invii e stampante del reparto (ponte di stampa); 2.2: traccia di ciò che il conto scrive in Prenotazioni
+# @version: v2.5 (2026-11-30) — uscita «pronta» (comande_uscite.pronta_at/da) e foglietti nascosti dello schermo di cucina (comande_schermo_nascosti); v2.3 (2026-11-24) — stato di stampa degli invii e stampante del reparto (ponte di stampa); 2.2: traccia di ciò che il conto scrive in Prenotazioni
 # -*- coding: utf-8 -*-
 """
 Database Comande — TRGB Gestionale. Modulo: comande. [core]
@@ -244,6 +244,20 @@ def init_comande_db() -> None:
                 solleciti       INTEGER NOT NULL DEFAULT 0,
                 sollecitata_at  TEXT,
                 PRIMARY KEY (conto_id, numero)
+            )
+        """)
+        # v2.5 — «pronta»: lo dice la cucina dallo schermo, sull'uscita intera (Marco, 30/11/2026).
+        _colonna(cur, "comande_uscite", "pronta_at", "TEXT")
+        _colonna(cur, "comande_uscite", "pronta_da", "TEXT")
+        # v2.5 — foglietti tolti dallo schermo di un reparto: restano nell'archivio dello schermo
+        # e tornano da soli se al reparto arriva un invio dopo `nascosto_at`.
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS comande_schermo_nascosti (
+                conto_id     INTEGER NOT NULL REFERENCES comande_conti(id) ON DELETE CASCADE,
+                reparto      TEXT NOT NULL,
+                nascosto_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                nascosto_da  TEXT,
+                PRIMARY KEY (conto_id, reparto)
             )
         """)
         # Gli invii di tipo «via» dicono cosa chiedono: vai, attendi, sollecito (NULL sugli altri).

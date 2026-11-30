@@ -1,4 +1,4 @@
-# @version: v1.3-statistiche (2026-10-23: linguetta Sito — /statistiche/sito)
+# @version: v1.4-statistiche (2026-11-30: linguetta Canali — /statistiche/canali/); v1.3-statistiche (2026-10-23: linguetta Sito — /statistiche/sito)
 # -*- coding: utf-8 -*-
 # Modulo: statistiche
 """
@@ -21,6 +21,7 @@ Endpoint per import dati iPratico e query analytics.
 13. GET /statistiche/sito              — Visite del sito (modulo sito) + prenotazioni dal sito, read-only
 14. POST /statistiche/conti/aggiorna   — Rifà subito i mesi presi dai conti di cassa (da novembre 2026)
 15. GET  /statistiche/servizio/       — Come lavora la sala: giorni e turni, arrivi, sale, tavoli, mesi (dai conti)
+16. GET  /statistiche/canali/         — Da dove arrivano le prenotazioni (canali, coperti, annullate, no-show; sito per provenienza)
 
 DA NOVEMBRE 2026 (IP.1, deciso con Marco il 2026-10-28) i mesi non si importano più
 dal .xls: si calcolano dai conti di cassa iPratico Cloud (servizio platform
@@ -1086,4 +1087,199 @@ def _prenotazioni_orari(da: str, a: str, aperture: Dict[int, str]) -> Dict[str, 
     return {
         "arrivi_prenotazioni": sorted(gruppi.values(), key=lambda x: (x["turno"], x["ora"])),
         "attesa_comanda": {t: {"minuti": mediana(v), "prenotazioni": len(v)} for t, v in attese.items()},
+    }
+
+
+# =============================================================
+# 16. CANALI — da dove arrivano le prenotazioni (2026-11-30, mig 261)
+# =============================================================
+# Marco 2026-11-29: «registriamo cosa arriva da instagram, e se riusciamo a vedere meglio le
+# divisioni da altri canali ancor meglio». Aggregatore read-only: prenotazioni da clienti.sqlite3
+# (modulo prenotazioni), visite dal modulo sito (sito_visite_service.ingressi). La classificazione
+# della provenienza è quella del widget (prenotazioni_inserimento_service.provenienza), così sito e
+# prenotazioni parlano la stessa lingua.
+#
+# Gruppi (dal campo `canale` delle prenotazioni, `fonte` per il widget TRGB):
+#   noi      — Telefono, WhatsApp, Email scritte dal form; «Offline» = scritte su TheFork Manager
+#   walkin   — Walk-in
+#   thefork  — app/portale TheFork, TripAdvisor, Michelin
+#   sito     — widget TheFork sul sito («Booking Module», fino al 31/12/2026) + widget TRGB,
+#              questo diviso per provenienza (instagram, google, sito…)
+CANALI_GRUPPI = (
+    ("noi", "Noi (telefono, WhatsApp, email)"),
+    ("walkin", "Walk-in"),
+    ("thefork", "TheFork e portali"),
+    ("sito", "Sito (widget)"),
+    ("altro", "Altro"),
+)
+STATI_ANNULLATE = ("CANCELED", "REFUSED")
+STATI_NON_CONTATE = ("WAITLIST",)   # la lista d'attesa non è una prenotazione
+
+
+def _canale_gruppo(canale: Optional[str], fonte: Optional[str], provenienza: Optional[str]):
+    """(gruppo, voce) di una prenotazione."""
+    from app.services.prenotazioni_inserimento_service import PROVENIENZE
+    c = (canale or "").strip()
+    if fonte == "sito":
+        return "sito", "Widget TRGB · " + PROVENIENZE.get(provenienza or "", "non si sa")
+    if c == "Booking Module":
+        return "sito", "Widget TheFork"
+    if c == "Walk-in":
+        return "walkin", "Walk-in"
+    if c == "Offline":
+        return "noi", "Scritte su TheFork Manager"
+    if c == "TheFork Manager API":
+        return "noi", "Mandate da TRGB a TheFork"
+    if c in ("TheFork", "TripAdvisor", "Michelin"):
+        return "thefork", c
+    if c in ("Telefono", "WhatsApp", "Email"):
+        return "noi", c
+    if fonte == "manuale":
+        return "noi", c or "Telefono"
+    return "altro", c or "non si sa"
+
+
+def _canali_conta(da: str, a: str) -> Dict[str, Dict[str, Any]]:
+    """Per gruppo e voce: prenotazioni, coperti (non annullate), annullate, no-show — sul giorno del pasto."""
+    p = locale_data_path("clienti.sqlite3")
+    out: Dict[str, Dict[str, Any]] = {}
+    if not p.exists():
+        return out
+    conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=10)
+    try:
+        colonne = {r[1] for r in conn.execute("PRAGMA table_info(clienti_prenotazioni)")}
+        prov = "provenienza" if "provenienza" in colonne else "NULL"
+        segn = ",".join("?" * len(STATI_NON_CONTATE))
+        righe = conn.execute(
+            f"""SELECT canale, fonte, {prov}, stato, COUNT(*), COALESCE(SUM(pax), 0)
+                FROM clienti_prenotazioni
+                WHERE data_pasto BETWEEN ? AND ? AND COALESCE(stato, '') NOT IN ({segn})
+                GROUP BY 1, 2, 3, 4""", (da, a, *STATI_NON_CONTATE)).fetchall()
+    finally:
+        conn.close()
+    for canale, fonte, provenienza, stato, n, pax in righe:
+        g, voce = _canale_gruppo(canale, fonte, provenienza)
+        for chiave in (g, f"{g}\t{voce}"):
+            x = out.setdefault(chiave, {"prenotazioni": 0, "coperti": 0, "annullate": 0, "no_show": 0})
+            x["prenotazioni"] += n
+            if stato in STATI_ANNULLATE:
+                x["annullate"] += n
+            else:
+                x["coperti"] += pax
+            if stato == "NO_SHOW":
+                x["no_show"] += n
+    return out
+
+
+def _widget_per_provenienza(da: str, a: str) -> Dict[str, Dict[str, int]]:
+    """Prenotazioni del widget TRGB per provenienza, sul giorno in cui sono state fatte."""
+    p = locale_data_path("clienti.sqlite3")
+    if not p.exists():
+        return {}
+    conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=10)
+    try:
+        colonne = {r[1] for r in conn.execute("PRAGMA table_info(clienti_prenotazioni)")}
+        if "provenienza" not in colonne:
+            return {}
+        righe = conn.execute(
+            """SELECT COALESCE(provenienza, ''), COUNT(*), COALESCE(SUM(pax), 0) FROM clienti_prenotazioni
+               WHERE fonte = 'sito' AND substr(data_prenotazione, 1, 10) BETWEEN ? AND ?
+                 AND COALESCE(stato, '') NOT IN ('WAITLIST') GROUP BY 1""", (da, a)).fetchall()
+    finally:
+        conn.close()
+    return {pr: {"prenotazioni": n, "coperti": pax} for pr, n, pax in righe}
+
+
+def _anno_prima(g: str) -> str:
+    d = _date.fromisoformat(g)
+    try:
+        return d.replace(year=d.year - 1).isoformat()
+    except ValueError:   # 29 febbraio
+        return d.replace(year=d.year - 1, day=28).isoformat()
+
+
+@router.get("/canali/", summary="Da dove arrivano le prenotazioni: canali, coperti, annullate, no-show; sito per provenienza")
+def canali(
+    dal: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Primo giorno (default: 1° del mese)"),
+    al: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$", description="Ultimo giorno (default: oggi)"),
+):
+    from app.services.prenotazioni_inserimento_service import PROVENIENZE, provenienza as classifica
+    oggi = _date.today()
+    a = al or oggi.isoformat()
+    d = dal or oggi.replace(day=1).isoformat()
+    if d > a:
+        raise HTTPException(status_code=400, detail="Il primo giorno viene dopo l'ultimo")
+    if (_date.fromisoformat(a) - _date.fromisoformat(d)).days > 800:
+        raise HTTPException(status_code=400, detail="Al massimo 800 giorni")
+    d_p, a_p = _anno_prima(d), _anno_prima(a)
+    ora, prima = _canali_conta(d, a), _canali_conta(d_p, a_p)
+
+    def riga(chiave: str) -> Dict[str, Any]:
+        x = ora.get(chiave, {"prenotazioni": 0, "coperti": 0, "annullate": 0, "no_show": 0})
+        y = prima.get(chiave, {})
+        n = x["prenotazioni"]
+        return {**x,
+                "annullate_pct": round(100 * x["annullate"] / n, 1) if n else None,
+                "no_show_pct": round(100 * x["no_show"] / n, 1) if n else None,
+                "prenotazioni_prima": y.get("prenotazioni", 0), "coperti_prima": y.get("coperti", 0)}
+
+    tot_coperti = sum(ora.get(g, {}).get("coperti", 0) for g, _ in CANALI_GRUPPI)
+    gruppi = []
+    for g, nome in CANALI_GRUPPI:
+        voci = sorted({k.split("\t", 1)[1] for k in list(ora) + list(prima) if k.startswith(g + "\t")})
+        if g not in ora and g not in prima:
+            continue
+        r = riga(g)
+        r.update({"id": g, "nome": nome,
+                  "quota_coperti_pct": round(100 * r["coperti"] / tot_coperti, 1) if tot_coperti else None,
+                  "voci": sorted((dict(riga(f"{g}\t{v}"), nome=v) for v in voci), key=lambda x: -x["coperti"])})
+        gruppi.append(r)
+
+    # Sito per provenienza: visitatori → aprono «Prenota» → prenotano col widget TRGB (giorno della prenotazione)
+    from app.services import sito_visite_service as sito_srv
+    try:
+        ing = sito_srv.ingressi(d, a)
+    except Exception:  # noqa: BLE001 — modulo sito spento o DB assente
+        ing = {"righe": [], "dati_dal": None}
+    dom = None
+    try:
+        from app.utils.locale_data import locale_info
+        domini = (locale_info().get("sito") or {}).get("domini") or []
+        dom = domini[0] if domini else None
+    except Exception:  # noqa: BLE001
+        pass
+    per_prov: Dict[str, Dict[str, int]] = {}
+    for r in ing["righe"]:
+        # «interno» come primo evento = non si sa da dove è entrato (es. arrivato da un'altra pagina del sito
+        # che non ha mandato l'evento): non è una provenienza, va con «diretto»
+        ref = None if r["provenienza"] in ("interno", "diretto") else r["provenienza"]
+        k = classifica(r["utm_source"], ref, dom) or ""
+        x = per_prov.setdefault(k, {"visitatori": 0, "clic_prenota": 0, "prenotazioni": 0, "coperti": 0})
+        x["visitatori"] += r["visitatori"]
+        x["clic_prenota"] += r["clic_prenota"]
+    for k, v in _widget_per_provenienza(d, a).items():
+        x = per_prov.setdefault(k, {"visitatori": 0, "clic_prenota": 0, "prenotazioni": 0, "coperti": 0})
+        x["prenotazioni"] += v["prenotazioni"]
+        x["coperti"] += v["coperti"]
+    ordine = list(PROVENIENZE) + [""]
+    provenienze = [dict(v, id=k or None, nome=PROVENIENZE.get(k, "Diretto / non si sa"))
+                   for k, v in sorted(per_prov.items(), key=lambda kv: ordine.index(kv[0]) if kv[0] in ordine else 99)]
+
+    return {
+        "periodo": {"dal": d, "al": a}, "periodo_prima": {"dal": d_p, "al": a_p},
+        "totali": {
+            "prenotazioni": sum(ora.get(g, {}).get("prenotazioni", 0) for g, _ in CANALI_GRUPPI),
+            "coperti": tot_coperti,
+            "prenotazioni_prima": sum(prima.get(g, {}).get("prenotazioni", 0) for g, _ in CANALI_GRUPPI),
+            "coperti_prima": sum(prima.get(g, {}).get("coperti", 0) for g, _ in CANALI_GRUPPI),
+        },
+        "gruppi": gruppi,
+        "provenienze": provenienze,
+        "ingressi_dal": ing.get("dati_dal"),
+        "note": [
+            "Canali sul giorno del pasto; il sito per provenienza sul giorno in cui si prenota.",
+            "«Scritte su TheFork Manager» sono le prenotazioni che lo staff segna su TheFork: lì telefono, WhatsApp ed email non si distinguono.",
+            "Chi prenota col pulsante «Prenota» di Instagram passa da TheFork e finisce in «TheFork»: TheFork non dice da dove arriva.",
+            "Il widget TheFork del sito non dice da dove arriva chi prenota: la provenienza c'è solo col widget TRGB (dal 1° gennaio 2027).",
+        ],
     }

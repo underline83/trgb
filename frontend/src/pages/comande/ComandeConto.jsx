@@ -1,4 +1,4 @@
-// @version: v2.2 — tutto lo schermo ai due pannelli (iPad) e a un pannello per volta (telefono); «⋯» sulle uscite; chi è al tavolo anche senza prenotazione (2026-11-24)
+// @version: v2.5 — «pronta» sull'uscita, segnata dalla cucina dallo schermo (2026-11-30); v2.2 — tutto lo schermo ai due pannelli (iPad) e a un pannello per volta (telefono); «⋯» sulle uscite; chi è al tavolo anche senza prenotazione (2026-11-24)
 // Modulo: comande
 // Schermo largo (iPad, computer): a sinistra il catalogo a elenco, a destra la comanda divisa per
 // uscite; i due pannelli riempiono lo schermo e scorrono ognuno per conto suo, «Invia comanda»
@@ -540,6 +540,7 @@ export default function ComandeConto() {
                           {nomeUscita(u.numero)}
                           <span className="font-normal">
                             {u.stato === "andata" && ` · andata${u.andata_at ? ` ${ora(u.andata_at)}` : ""}`}
+                            {u.pronta_at && <span className="ml-1 rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-bold text-white">PRONTA {ora(u.pronta_at)}</span>}
                             {u.stato === "attende" && " · attende"}
                             {u.stato === "nuova" && (sue.length ? " · da inviare" : " · vuota")}
                             {u.stato !== "nuova" && u.da_inviare > 0 && ` · ${u.da_inviare} da inviare`}

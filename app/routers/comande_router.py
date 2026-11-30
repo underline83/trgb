@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# @version: v2.4 — schermo di cucina (foglietti dei tavoli aperti per reparto, sola lettura); v2.3 — ristampa di un invio (ponte di stampa); 2.2: chi è al tavolo, ricerca clienti; 2.1: prenotazioni del giorno; 2.0: vai, attendi, sollecito
+# @version: v2.5 — uscita «pronta», foglietti nascosti e archivio dello schermo di cucina; v2.4 — schermo di cucina (foglietti dei tavoli aperti per reparto, sola lettura); v2.3 — ristampa di un invio (ponte di stampa); 2.2: chi è al tavolo, ricerca clienti; 2.1: prenotazioni del giorno; 2.0: vai, attendi, sollecito
 """
 Modulo: comande — comande prese in sala da TRGB. Doc: docs/modulo_comande.md.
 
@@ -39,7 +39,9 @@ le impostazioni solo admin):
     POST   /comande/righe/{id}/storna         storna una riga inviata {motivo}
     GET    /comande/invii/                    ultimi invii ai reparti (?reparto=cucina), con lo stato di stampa
     POST   /comande/invii/{id}/ristampa       rimanda un invio alla stampante del suo reparto
-    GET    /comande/schermo/                  schermo di cucina: un foglietto per tavolo aperto (?reparto=cucina)
+    POST   /comande/conti/{id}/uscite/{n}/pronta     la cucina segna l'uscita pronta {pronta: true|false}
+    GET    /comande/schermo/                  schermo di cucina: un foglietto per tavolo aperto (?reparto=cucina&archivio=1)
+    POST   /comande/schermo/nascondi          toglie un foglietto dallo schermo o lo rimette {conto_id, reparto, nascosto}
     GET    /comande/impostazioni/ · PUT       uscite, reparti, gruppo → reparto, coperto, tasti rapidi
                                               (PUT solo admin)
 
@@ -136,6 +138,16 @@ class ModificaRiga(BaseModel):
     uscita: Optional[int] = None
     nota: Optional[str] = None
     varianti: Optional[List[str]] = None
+
+
+class Pronta(BaseModel):
+    pronta: bool = True
+
+
+class Nascondi(BaseModel):
+    conto_id: int
+    reparto: Optional[str] = None
+    nascosto: bool = True
 
 
 class Via(BaseModel):
@@ -238,6 +250,11 @@ def post_uscita_sollecita(conto_id: int, uscita: int, user=Depends(richiede_ruol
     return _errori(svc.sollecita, conto_id, uscita, _utente(user))
 
 
+@router.post("/conti/{conto_id}/uscite/{uscita}/pronta")
+def post_uscita_pronta(conto_id: int, uscita: int, body: Pronta, user=Depends(richiede_ruoli(*RUOLI_COMANDE))):
+    return _errori(svc.segna_pronta, conto_id, uscita, body.pronta, _utente(user))
+
+
 @router.post("/conti/{conto_id}/chiudi")
 def post_chiudi(conto_id: int, body: Chiudi, user=Depends(richiede_ruoli(*RUOLI_COMANDE))):
     return _errori(svc.chiudi_conto, conto_id, _utente(user), body.annulla, _chi(user))
@@ -273,9 +290,14 @@ def post_ristampa(invio_id: int, user=Depends(richiede_ruoli(*RUOLI_COMANDE))):
 
 
 @router.get("/schermo/")
-def get_schermo(reparto: Optional[str] = None):
-    """Schermo di cucina: sola lettura, stessi ruoli del modulo (dal router)."""
-    return _errori(comande_schermo.foglietti, reparto)
+def get_schermo(reparto: Optional[str] = None, archivio: bool = False):
+    """Schermo di cucina (o il suo archivio: i foglietti nascosti). Stessi ruoli del modulo."""
+    return _errori(comande_schermo.foglietti, reparto, archivio)
+
+
+@router.post("/schermo/nascondi")
+def post_schermo_nascondi(body: Nascondi, user=Depends(richiede_ruoli(*RUOLI_COMANDE))):
+    return _errori(comande_schermo.nascondi, body.conto_id, body.reparto, body.nascosto, _utente(user))
 
 
 @router.get("/impostazioni/")

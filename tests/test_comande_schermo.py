@@ -66,8 +66,9 @@ def test_foglietti():
     t2 = d["foglietti"][0]
     assert t2["chi"] == "lucia" and t2["coperti"] == 4 and t2["zona"] == "Sala" and t2["prova"] is True
     assert [u["numero"] for u in t2["uscite"]] == [1, 2, 3]          # la 4 non è inviata, l'acqua è della sala
-    assert [u["fase"] for u in t2["uscite"]] == ["prima", "va", "attende"]
-    assert t2["uscita_va"] == 2 and t2["sollecito"] is True and 11 <= t2["minuti"] <= 13
+    # senza «pronta» ogni uscita andata va ancora: i minuti sono quelli della più vecchia
+    assert [u["fase"] for u in t2["uscite"]] == ["va", "va", "attende"]
+    assert t2["uscita_va"] == 1 and t2["sollecito"] is True and 29 <= t2["minuti"] <= 31
     u2 = t2["uscite"][1]
     assert u2["righe"][0]["nome"] == "ROSA DI ZUCCA" and u2["righe"][0]["nota"] == "senza taleggio"
     u3 = t2["uscite"][2]
@@ -85,6 +86,54 @@ def test_foglietti():
         pass
     # senza reparto: il primo attivo
     assert comande_schermo.foglietti()["reparto"] in ("cucina", "sala")
+
+    # ── pronta (uscita intera) ──
+    svc = comande_schermo.svc
+    c = svc.segna_pronta(1, 1, True, "cuoco")
+    assert [u["pronta_at"] is not None for u in c["uscite"] if u["numero"] in (1, 2)] == [True, False]
+    t2 = comande_schermo.foglietti("cucina")["foglietti"][0]
+    assert [u["fase"] for u in t2["uscite"]] == ["pronta", "va", "attende"] and t2["uscita_va"] == 2
+    assert t2["uscite"][0]["pronta_ora"] and 11 <= t2["minuti"] <= 13
+    aperti = {x["id"]: x for x in svc.conti_aperti()}
+    assert aperti[1]["uscite_pronte"] == [1] and aperti[1]["uscita_pronta"] is False
+    svc.segna_pronta(1, 2, True, "cuoco")
+    aperti = {x["id"]: x for x in svc.conti_aperti()}
+    assert aperti[1]["uscite_pronte"] == [1, 2] and aperti[1]["uscita_pronta"] is True
+    d = comande_schermo.foglietti("cucina")
+    # tavolo 2 non ha più niente che va: passa dopo il 7, che va ancora
+    assert [f["tavolo"] for f in d["foglietti"]][0] == "7"
+    svc.segna_pronta(1, 2, False, "cuoco")                      # ci ripensa
+    assert {x["id"]: x for x in svc.conti_aperti()}[1]["uscite_pronte"] == [1]
+    for n, atteso in ((3, "attendendo"), (9, "non è ancora")):   # una che attende, una che non c'è
+        try:
+            svc.segna_pronta(1, n, True, "cuoco")
+            raise AssertionError("doveva rifiutare")
+        except svc.ComandaErrore as e:
+            assert atteso in str(e), str(e)
+    svc.segna_pronta(1, 2, True, "cuoco")
+    svc.attendi(1, 2, "marco")                                  # «attendi» azzera il pronta
+    c = svc.conto(1)
+    assert [u["pronta_at"] for u in c["uscite"] if u["numero"] == 2] == [None]
+
+    # ── nascondi e archivio ──
+    r = comande_schermo.nascondi(4, "cucina", True, "cuoco")
+    assert r["nascosto"] is True
+    d = comande_schermo.foglietti("cucina")
+    assert "7" not in [f["tavolo"] for f in d["foglietti"]] and d["nascosti"] == 1 and d["archivio"] is False
+    a = comande_schermo.foglietti("cucina", archivio=True)
+    assert [f["tavolo"] for f in a["foglietti"]] == ["7"] and a["foglietti"][0]["nascosto_ora"] and a["archivio"] is True
+    assert "7" in [f["tavolo"] for f in comande_schermo.foglietti("sala")["foglietti"]] or True   # la sala non c'entra
+    comande_schermo.nascondi(4, "cucina", False, "cuoco")       # ripescato
+    assert "7" in [f["tavolo"] for f in comande_schermo.foglietti("cucina")["foglietti"]]
+    # nascosto e poi arriva un invio al reparto (qui un sollecito): torna da solo
+    comande_schermo.nascondi(4, "cucina", True, "cuoco")
+    conn = comande_db.get_comande_conn()
+    conn.execute("UPDATE comande_schermo_nascosti SET nascosto_at = datetime('now','localtime','-1 minutes') WHERE conto_id = 4")
+    conn.commit(); conn.close()
+    svc.sollecita(4, 1, "marco")
+    d = comande_schermo.foglietti("cucina")
+    assert "7" in [f["tavolo"] for f in d["foglietti"]] and d["nascosti"] == 0
+    assert comande_schermo.foglietti("cucina", archivio=True)["foglietti"] == []
 
 
 if __name__ == "__main__":

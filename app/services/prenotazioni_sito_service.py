@@ -160,7 +160,7 @@ def _pulisci(v: Any, n: int) -> Optional[str]:
 def crea(dati: Dict[str, Any]) -> Dict[str, Any]:
     """
     dati: data, ora, pax, nome, cognome, telefono, email, note, allergie, occasione,
-    lingua, titolo, lista_attesa. Solleva NonDisponibile / ValueError (campo).
+    lingua, titolo, lista_attesa, menu_scelta, da/ref/dominio (provenienza). Solleva NonDisponibile / ValueError (campo).
     I passi sono quelli del form: prenotazioni_inserimento_service.inserisci.
     """
     from app.services import prenotazioni_inserimento_service as ins
@@ -189,6 +189,7 @@ def crea(dati: Dict[str, Any]) -> Dict[str, Any]:
         "nota_cliente": dati.get("note"), "allergie_segnalate": dati.get("allergie"),
         "occasione": dati.get("occasione"), "lista_attesa": bool(dati.get("lista_attesa")),
         "menu_scelta": dati.get("menu_scelta"),
+        "provenienza": ins.provenienza(dati.get("da"), dati.get("ref"), dati.get("dominio")),
     }, ins.CLIENTE)
     return {"id": r["id"], "stato": r["stato"], "token": r["token"], "data": r["data"], "ora": r["ora"],
             "pax": r["pax"], "cliente_nuovo": r["cliente_nuovo"]}

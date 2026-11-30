@@ -246,15 +246,18 @@ def _di_passaggio(p) -> bool:
     return (p["canale"] or "") == "Walk-in" or p["stato"] in AL_TAVOLO
 
 
-def _cliente_di_passaggio(conn, c) -> Dict[str, Any]:
-    """Per chi è già in sala: email di servizio sul codice della scheda e niente telefono (TheFork non gli scrive)."""
+def _cliente_di_passaggio(conn, c, pid: int) -> Dict[str, Any]:
+    """Per chi è già in sala: email di servizio e niente telefono (TheFork non gli scrive).
+    L'email è fatta sul codice della PRENOTAZIONE («01» + id), non della scheda: i walk-in stanno quasi tutti
+    sulla stessa scheda «Walk-in» e TheFork rifiuta (DOUBLE_BOOKING) un secondo tavolo dello stesso cliente
+    nella stessa sera (stress test del 30/11 sul 12/01: il secondo e il terzo walk-in erano rimasti fuori)."""
     modello = _cfg(conn, "thefork_email_servizio")
     if not modello or "{numero}" not in modello:
         raise ValueError("l'email di servizio non è impostata")
     nome, cognome = (c["nome"] or "").strip(), (c["cognome"] or "").strip()
     if not cognome and not nome:
         raise ValueError("il cliente non ha un nome")
-    return {"dati": {"email": modello.replace("{numero}", f"00{int(c['id']):08d}"),
+    return {"dati": {"email": modello.replace("{numero}", f"01{int(pid):08d}"),
                      "firstName": nome or SENZA_NOME, "lastName": cognome or SENZA_NOME,
                      "locale": _lingua(c["lingua"], None), "civility": _titolo(conn, c["titolo"])},
             "servizio": True}
@@ -312,7 +315,7 @@ def invia(conn, pid: int) -> Dict[str, Any]:
         _segna(conn, pid, "da_mandare", f"TheFork non raggiungibile ({e.status}): si riprova")
         return {"stato": "da_mandare", "nota": str(e)[:120]}
     try:
-        cli = _cliente_di_passaggio(conn, c) if passaggio else _cliente_per_thefork(conn, c)
+        cli = _cliente_di_passaggio(conn, c, pid) if passaggio else _cliente_per_thefork(conn, c)
     except (ValueError, TypeError) as e:
         if passaggio:
             _segna(conn, pid, "no", f"Solo in TRGB: {e}")

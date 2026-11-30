@@ -3,6 +3,43 @@
 
 ---
 
+## 2026-11-30 — Prenotazioni 2.74: tre difetti trovati con lo stress test `[core]`
+
+### Corretto
+- Stress test sul giorno cavia 12/01/2027 (Marco 30/11): 15 prenotazioni di prova da TRGB, modifiche, cancellazioni, riempimento, chiusura e riapertura delle fasce.
+- Walk-in e «già al tavolo»: l'email di servizio è fatta sulla prenotazione («01» + id), non sulla scheda. Con la scheda condivisa «Walk-in» TheFork rifiutava dal secondo walk-in della sera in poi (`DOUBLE_BOOKING`): il posto restava libero per TheFork, cioè il difetto che la 2.72 doveva chiudere. `thefork_invio_service._cliente_di_passaggio`, test 44/44.
+- Recupero da TheFork: una prenotazione mandata da TRGB non chiede più il cliente a TheFork. Per i clienti senza telefono né email vera nasceva una scheda cliente vuota a ogni prenotazione (10 su 10 nella prova). `thefork_service._sincronizza_prenotazione`. Non provato dal vero.
+- Connettore, `prenotazione_aggiorna`: cambiando ora o persone la modifica si salvava ma lo strumento rispondeva errore (al motore arrivava un `Query` al posto della durata). `durata=None`.
+
+## 2026-11-30 — Prenotazioni 2.73 + Statistiche 1.7 / sistema 6.24 (mig 261): da dove arrivano le prenotazioni `[core]`
+Marco: «sì registriamo cosa arriva da instagram, e se riusciamo a vedere meglio le divisioni da altri canali ancor meglio».
+
+**Aggiunto**
+- **Provenienza** sulle prenotazioni dal widget (`clienti_prenotazioni.provenienza`, mig 261): `?da=` o `utm_source` del link (`prenota.tregobbi.it/?da=instagram`), `?ref=` del sito che lo incorpora, altrimenti il dominio da cui arriva il browser. Nomi fissi in `prenotazioni_inserimento_service.PROVENIENZE` (instagram, facebook, google, ricerca, ai, sito, whatsapp, newsletter, qr, altro). Solo il widget: TheFork e staff non la scrivono.
+- **Statistiche › Canali** (`GET /statistiche/canali/`, `StatisticheCanali.jsx`): prenotazioni, coperti, quota, annullate e no-show per canale (noi, walk-in, TheFork e portali, sito) contro lo stesso periodo dell'anno prima; il sito per provenienza (visitatori → aprono «Prenota» → prenotano col widget TRGB).
+- **Modulo sito**: alla chiusura del giorno salva anche da dove è entrato ogni visitatore e se ha aperto «Prenota», solo come totale per provenienza (`sito_giorni` `ingresso` / `ingresso_prenota`). Conta da oggi: i giorni già chiusi non lo hanno.
+
+**Limiti**
+- Chi prenota col pulsante «Prenota» di Instagram passa da TheFork e resta «TheFork»; il widget TheFork del sito non dice la provenienza. Le «Offline» (scritte su TheFork Manager) non distinguono telefono, WhatsApp, email.
+- Sul sito 63 visitatori su 102 di oggi hanno come primo evento una pagina interna: l'ingresso vero si perde (probabile redirect `/` → `/it/`). Da sistemare lato sito (nota all'agente del sito).
+
+## 2026-11-30 — Menu a discesa «Gestione Cucina»: Selezioni in una voce, voci coi permessi giusti `[core]`
+
+### Corretto
+- `frontend/src/config/modulesMenu.js`: le 4 voci «Selezioni · …» diventano una, «Selezioni del giorno» (`/selezioni`); «Dashboard Cucina», «Oggi (checklist)» e «Frigoriferi e scorte» dichiarano `sub: "cucina_dashboard"` come la route: sala, sommelier e capo sala non vedono più voci che li riportavano in Home. Audit del modulo in `claude/audit_cucina_2026-11-30.md`.
+
+## 2026-11-30 — Comanda 2.5: «pronta», nascondi e archivio sullo schermo cucina `[core]`
+Marco: «1) uscita intera 2) sul conto e tavoli 3) aggiungi un tasto per nasconderlo e un archivio per ripescarli».
+
+**Aggiunto**
+- **Pronta**: la cucina segna pronta l'uscita intera dallo schermo (e può ripensarci); la sala lo vede sul conto e sui Tavoli; «Attendi» lo azzera. `POST /comande/conti/{id}/uscite/{n}/pronta`, colonne `comande_uscite.pronta_at/da`.
+- **Nascondi e Archivio**: un foglietto si toglie dallo schermo e si ripesca dall'archivio; torna da solo se alla cucina arriva altro. `POST /comande/schermo/nascondi`, `GET /comande/schermo/?archivio=1`, tabella `comande_schermo_nascosti`.
+
+**Cambiato**
+- Sullo schermo ogni uscita andata e non ancora pronta è «VA ADESSO» (prima solo l'ultima andata).
+
+---
+
 ## 2026-11-30 — Prenotazioni 2.72: walk-in e «già al tavolo» occupano il posto anche su TheFork `[core]`
 
 ### Cambiato

@@ -50,7 +50,7 @@ CREATE TABLE clienti_prenotazioni (id INTEGER PRIMARY KEY, cliente_id INTEGER, t
     nota_ristorante TEXT, nota_cliente TEXT, allergie_segnalate TEXT, tavolo_esterno INTEGER, seggioloni TEXT,
     data_prenotazione TEXT, prenotato_da TEXT, turno TEXT, fonte TEXT, creato_da TEXT,
     token_cancellazione TEXT, tenuto_fino_al TEXT, persona_nome TEXT, durata_min INTEGER,
-    nome_ospite TEXT, cognome_ospite TEXT, updated_at TEXT, menu_template_id INTEGER, menu_nome TEXT,
+    nome_ospite TEXT, cognome_ospite TEXT, updated_at TEXT, menu_template_id INTEGER, menu_nome TEXT, provenienza TEXT,
     thefork_invio TEXT, thefork_invio_nota TEXT, thefork_invio_at TEXT);
 CREATE TABLE prenotazioni_config (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL, descrizione TEXT);
 CREATE TABLE prenotazioni_menu_giorni (id INTEGER PRIMARY KEY, data TEXT, turno TEXT, menu_id INTEGER, modo TEXT,
@@ -392,6 +392,41 @@ class MenuParticolari(Base):
              "menu_nome": "Menù di Natale", "menu_prezzo": "80 €"}
         _, corpo = sito.componi("conferma", p, {})
         self.assertIn("Menü: Menù di Natale, 80 € pro Person.", corpo)
+
+
+
+class Provenienza(Base):
+    """Marco 2026-11-29: «registriamo cosa arriva da instagram»."""
+
+    def test_nomi(self):
+        P = ins.provenienza
+        dom = "prenota.tregobbi.it"
+        self.assertEqual(P("instagram", None, dom), "instagram")
+        self.assertEqual(P("IG", None, dom), "instagram")
+        self.assertEqual(P("instagram_storie", None, dom), "instagram")
+        self.assertEqual(P("gbp", None, dom), "google")
+        self.assertEqual(P("newsletter-natale", None, dom), "newsletter")
+        self.assertEqual(P("qr", None, dom), "qr")
+        self.assertEqual(P("volantino", None, dom), "altro")
+        self.assertEqual(P(None, "l.instagram.com", dom), "instagram")
+        self.assertEqual(P(None, "https://m.facebook.com/", dom), "facebook")
+        self.assertEqual(P(None, "www.google.it", dom), "google")
+        self.assertEqual(P(None, "www.tregobbi.it", dom), "sito")
+        self.assertEqual(P(None, "tregobbi.it", dom), "sito")
+        self.assertEqual(P(None, "untregobbi.it", dom), "altro")
+        self.assertEqual(P(None, "blog.esempio.com", dom), "altro")
+        self.assertIsNone(P(None, None, dom))
+        self.assertEqual(P("instagram", "www.google.it", dom), "instagram")   # il link vince
+
+    def test_salvata_dal_sito(self):
+        r = self.dal_sito(da="instagram", dominio="prenota.tregobbi.it")
+        self.assertEqual(self.riga(r["id"])["provenienza"], "instagram")
+        r = self.dal_sito(telefono="333 555 6666", email="b@esempio.it", ref="www.tregobbi.it", dominio="prenota.tregobbi.it")
+        self.assertEqual(self.riga(r["id"])["provenienza"], "sito")
+
+    def test_lo_staff_non_la_scrive(self):
+        r = self.dal_form(provenienza="instagram")
+        self.assertIsNone(self.riga(r["id"])["provenienza"])
 
 
 if __name__ == "__main__":

@@ -576,7 +576,11 @@ const MODULE_VERSIONS = {
     //   mezz'ora, sale, tavoli per persone, durata, mese per mese (GET /statistiche/servizio/).
     // 1.6 (2026-11-03): negli arrivi anche le prenotazioni venute (ora del pasto, clienti.sqlite3 in
     //   sola lettura) accanto all'apertura del conto, e i minuti fra ora prenotata e conto.
-    version: "1.6",
+    // 1.7 (2026-11-30): linguetta CANALI — da dove arrivano le prenotazioni: noi (telefono, WhatsApp, email, TheFork Manager),
+    //   walk-in, TheFork e portali, sito (widget TheFork / widget TRGB per provenienza); coperti, quota, annullate e no-show
+    //   contro lo stesso periodo dell'anno prima; il sito per provenienza (visitatori → aprono Prenota → prenotano).
+    //   Il modulo sito conta da oggi l'ingresso di ogni visitatore (primo evento del giorno), solo come totale.
+    version: "1.7",
     label: "Statistiche",
     status: "beta",
     color: "blue",
@@ -964,7 +968,15 @@ const MODULE_VERSIONS = {
     // 2.72 (2026-11-30): walk-in e prenotazioni inserite già «al tavolo» partono per TheFork solo per occupare il posto
     //   (email di servizio sul codice della scheda, niente telefono: TheFork non scrive a chi è seduto). Se TheFork non ha
     //   posto restano solo in TRGB. Marco 30/11, dopo il tavolo da 3 venduto da TheFork la sera del 29 a sala piena.
-    version: "2.72",
+    // 2.73 (2026-11-30): PROVENIENZA (mig 261) — il widget del sito registra da dove arriva chi prenota: ?da= o utm_source
+    //   del link (es. prenota.tregobbi.it/?da=instagram), ?ref= del sito che lo incorpora, altrimenti il sito da cui arriva il
+    //   browser. Instagram, Facebook, Google, altri motori, assistenti AI, sito, WhatsApp, email e newsletter, QR, altro.
+    //   Colonna clienti_prenotazioni.provenienza; le prenotazioni di TheFork e dello staff non l'hanno. Le statistiche in
+    //   Statistiche › Canali.
+    // 2.74 (2026-11-30): stress test sul 12/01 — i walk-in hanno l'email di servizio sulla prenotazione e non sulla scheda
+    //   (TheFork rifiutava il secondo walk-in della sera: DOUBLE_BOOKING); il ritorno da TheFork di una prenotazione mandata
+    //   da TRGB non crea più una scheda cliente vuota; Q: «prenotazione_aggiorna» non dà più errore dopo aver cambiato ora o persone.
+    version: "2.74",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1022,6 +1034,11 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   comande: {
+    // 2.5 (2026-11-30): schermo cucina — la cucina segna PRONTA l'uscita intera (tasto verde sul foglietto, «non è pronta»
+    //   per ripensarci); la sala lo vede sul conto («PRONTA 21:03» sull'uscita) e sui Tavoli («Uscita 2 di 3 · PRONTA»);
+    //   «Attendi» lo azzera. «Nascondi» toglie un foglietto dallo schermo, «Archivio (n)» lo ripesca; un foglietto nascosto
+    //   torna da solo se alla cucina arriva altro (comanda, vai, sollecito, annulla). Decisioni di Marco del 30/11.
+    //   Colonne comande_uscite.pronta_at/da e tabella comande_schermo_nascosti al boot (nessuna migrazione numerata).
     // 2.4 (2026-11-24): SCHERMO CUCINA in prova (/comande/schermo, voce «🖥️ Schermo cucina»): pagina a tutto schermo
     //   per un iPad in cucina, un foglietto per tavolo aperto scritto come il foglio stampato (tavolo, coperti, allergie,
     //   «VA ADESSO», «attende», sollecito, ANNULLA), scelta di Marco fra tre prove («deve ricordare molto il foglietto»).
@@ -1066,7 +1083,7 @@ const MODULE_VERSIONS = {
     //   degustazioni, piatti del giorno, Menù Business, vini a bottiglia e calice, Carta Bevande, menu template),
     //   prezzo libero e fuori carta, invio ai reparti (cucina, sala), «Via la Nª», storno con motivo, pagina Invii
     //   (quello che il ponte stamperà), Impostazioni (uscite, reparti, gruppo → reparto). DB comande.sqlite3 al boot.
-    version: "2.4",
+    version: "2.5",
     label: "Comanda",
     status: "alpha",
     color: "orange",
@@ -1139,6 +1156,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.24 (2026-11-30): mig 261 — clienti_prenotazioni.provenienza (da dove arriva chi prenota dal widget).
     // 6.23 (2026-11-29): mig 260 — clienti_impostazioni.rubrica_giorni_prenotazione (in rubrica anche chi ha una prenotazione).
     // 6.22 (2026-11-29): mig 259 — prenotazioni_menu_giorni + clienti_prenotazioni.menu_template_id / menu_nome (menù particolari).
     // 6.21 (2026-11-28): mig 257 — clienti_prenotazioni.pax_thefork (ultime persone dette da TheFork); mig 258 — prenotazioni_config.secondo_turno_cena.
@@ -1340,7 +1358,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.23",
+    version: "6.24",
     label: "Sistema",
     status: "stabile",
     color: "green",

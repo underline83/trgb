@@ -1,4 +1,4 @@
-# @version: v2.3 (2026-11-24) — gli invii vanno in stampa (ponte): stato di stampa, ristampa, stampante del reparto; 2.2: chi è al tavolo e Prenotazioni
+# @version: v2.5 (2026-11-30) — uscita «pronta» segnata dalla cucina (segna_pronta), visibile su conto e tavoli; v2.3 (2026-11-24) — gli invii vanno in stampa (ponte): stato di stampa, ristampa, stampante del reparto; 2.2: chi è al tavolo e Prenotazioni
 # -*- coding: utf-8 -*-
 """
 Comande — logica. Modulo: comande. [core]
@@ -334,7 +334,7 @@ def _uscite_stato(conn, c) -> Dict[int, Dict[str, Any]]:
     Per le uscite senza riga in comande_uscite (conti nati prima della 2.0) si deduce:
     «Subito» è andata, le altre lo sono fino a uscita_corrente."""
     out = {r["numero"]: dict(r) for r in conn.execute(
-        "SELECT numero, stato, andata_at, andata_da, solleciti, sollecitata_at "
+        "SELECT numero, stato, andata_at, andata_da, solleciti, sollecitata_at, pronta_at, pronta_da "
         "FROM comande_uscite WHERE conto_id = ?", (c["id"],))}
     for r in conn.execute(
         "SELECT DISTINCT uscita FROM comande_righe WHERE conto_id = ? AND stato = 'inviata' "
@@ -344,7 +344,8 @@ def _uscite_stato(conn, c) -> Dict[int, Dict[str, Any]]:
         if n not in out:
             andata = n == 0 or n <= (c["uscita_corrente"] or 0)
             out[n] = {"numero": n, "stato": "andata" if andata else "attende", "andata_at": None,
-                      "andata_da": None, "solleciti": 0, "sollecitata_at": None}
+                      "andata_da": None, "solleciti": 0, "sollecitata_at": None,
+                      "pronta_at": None, "pronta_da": None}
     return out
 
 
@@ -368,6 +369,9 @@ def conti_aperti() -> List[Dict[str, Any]]:
             c["minuti_andata"] = _minuti_da(ultima["andata_at"]) if ultima else None
             c["minuti_aperto"] = _minuti_da(c["aperto_at"])
             c["sollecitata"] = bool(ultima and ultima.get("solleciti"))
+            # «pronta» (2.5): le uscite andate che la cucina ha segnato pronte; uscita_pronta = lo è l'ultima andata
+            c["uscite_pronte"] = [n for n in andate if st[n].get("pronta_at")]
+            c["uscita_pronta"] = bool(ultima and ultima.get("pronta_at"))
     finally:
         conn.close()
     return conti
@@ -461,6 +465,7 @@ def conto(conto_id: int) -> Dict[str, Any]:
         c["uscite"].append({
             "numero": n, "stato": st.get("stato") or "nuova",   # nuova = mai inviata
             "andata_at": st.get("andata_at"), "solleciti": st.get("solleciti") or 0,
+            "pronta_at": st.get("pronta_at") if st.get("stato") == "andata" else None,
             "da_inviare": sum(r["quantita"] for r in sue if r["stato"] == "da_inviare"),
         })
     cop = next((r for r in righe if r["articolo_tipo"] == "coperto" and r["stato"] != "stornata"), None)
@@ -1015,8 +1020,8 @@ def _chiama(conto_id: int, uscita: int, azione: str, utente: Optional[str]) -> D
             st["stato"] = "andata"
         elif azione == "attendi":
             conn.execute(
-                "UPDATE comande_uscite SET stato = 'attende', andata_at = NULL, andata_da = NULL "
-                "WHERE conto_id = ? AND numero = ?", (conto_id, uscita))
+                "UPDATE comande_uscite SET stato = 'attende', andata_at = NULL, andata_da = NULL, "
+                "pronta_at = NULL, pronta_da = NULL WHERE conto_id = ? AND numero = ?", (conto_id, uscita))
             st["stato"] = "attende"
         else:
             conn.execute(
@@ -1024,6 +1029,36 @@ def _chiama(conto_id: int, uscita: int, azione: str, utente: Optional[str]) -> D
                 "sollecitata_at = datetime('now','localtime') WHERE conto_id = ? AND numero = ?",
                 (conto_id, uscita))
         _segna_uscita_corrente(conn, conto_id, stati)
+        conn.commit()
+    finally:
+        conn.close()
+    return conto(conto_id)
+
+
+def segna_pronta(conto_id: int, uscita: int, pronta: bool, utente: Optional[str]) -> Dict[str, Any]:
+    """«Pronta»: la cucina dice che l'uscita intera è pronta (o lo toglie). Solo su un'uscita
+    andata; non parte nessun invio, lo vede la sala sul conto e sui tavoli. «Attendi» lo azzera."""
+    uscita = _int(uscita, -1)
+    conn = get_comande_conn()
+    try:
+        c = dict(_testata(conn, conto_id))
+        _aperto(c)
+        st = _uscite_stato(conn, c).get(uscita)
+        if not st:
+            raise ComandaErrore(f"L'uscita {uscita} non è ancora stata inviata")
+        if st["stato"] != "andata":
+            raise ComandaErrore(f"L'uscita {uscita} sta attendendo: non può essere pronta")
+        conn.execute(
+            "INSERT OR IGNORE INTO comande_uscite (conto_id, numero, stato) VALUES (?, ?, 'andata')",
+            (conto_id, uscita))
+        if pronta:
+            conn.execute(
+                "UPDATE comande_uscite SET pronta_at = datetime('now','localtime'), pronta_da = ? "
+                "WHERE conto_id = ? AND numero = ? AND pronta_at IS NULL", (utente, conto_id, uscita))
+        else:
+            conn.execute(
+                "UPDATE comande_uscite SET pronta_at = NULL, pronta_da = NULL "
+                "WHERE conto_id = ? AND numero = ?", (conto_id, uscita))
         conn.commit()
     finally:
         conn.close()

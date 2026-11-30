@@ -1,4 +1,4 @@
-# @version: v1.0 (2026-10-23) — visite del sito (mig 210)
+# @version: v1.1 (2026-11-30) — ingressi(): da dove entra ogni visitatore e se apre «Prenota» (per Statistiche › Canali); v1.0 (2026-10-23) — visite del sito (mig 210)
 # -*- coding: utf-8 -*-
 """
 Visite del sito — service. Modulo: sito — [core]. Doc: docs/modulo_sito.md.
@@ -214,7 +214,35 @@ def _aggrega(conn: sqlite3.Connection, da: str, a: str) -> List[tuple]:
     for r in q("SELECT giorno, obiettivo, COUNT(*) FROM sito_eventi WHERE giorno BETWEEN ? AND ? "
                "AND tipo='clic' GROUP BY 1, 2"):
         righe.append((r[0], "clic", r[1], r[2]))
+    righe += _ingressi_grezzi(conn, da, a)
     return righe
+
+
+_SEP_INGRESSO = " | "
+
+
+def _ingressi_grezzi(conn: sqlite3.Connection, da: str, a: str) -> List[tuple]:
+    """(giorno, 'ingresso' | 'ingresso_prenota', 'provenienza | utm_source', visitatori) — 2026-11-30.
+    Il primo evento di ogni visitatore dice da dove è entrato; 'ingresso_prenota' conta chi poi, in
+    quel giorno, apre «Prenota». Si calcola finché c'è l'hash del giorno (si azzera alla chiusura),
+    quindi resta solo il totale per provenienza: nessuna persona seguita."""
+    prime: Dict[tuple, List[Any]] = {}
+    for giorno, vis, prov, utm, tipo, ob in conn.execute(
+            """SELECT giorno, visitatore, provenienza, utm_source, tipo, obiettivo FROM sito_eventi
+               WHERE giorno BETWEEN ? AND ? AND visitatore IS NOT NULL ORDER BY giorno, visitatore, id""",
+            (da, a)):
+        k = (giorno, vis)
+        v = prime.get(k)
+        if v is None:
+            v = prime[k] = [f"{prov or 'diretto'}{_SEP_INGRESSO}{utm or ''}", False]
+        if tipo == "clic" and ob == "prenota_apri":
+            v[1] = True
+    tot: Dict[tuple, int] = {}
+    for (giorno, _), (val, clic) in prime.items():
+        tot[(giorno, "ingresso", val)] = tot.get((giorno, "ingresso", val), 0) + 1
+        if clic:
+            tot[(giorno, "ingresso_prenota", val)] = tot.get((giorno, "ingresso_prenota", val), 0) + 1
+    return [(g, d, v, n) for (g, d, v), n in tot.items()]
 
 
 def _meno_mesi(d: date, mesi: int) -> date:
@@ -339,3 +367,29 @@ def riepilogo(giorni: int = 30, a: Optional[str] = None, top: int = 15) -> Dict[
         "ore": sorted(_top(ora_, "ora"), key=lambda x: x["valore"]),
         "clic": [{"obiettivo": o, "n": clic_ora.get(o, 0), "n_prima": clic_prima.get(o, 0)} for o in OBIETTIVI],
     }
+
+
+# ── ingressi: da dove entra ogni visitatore (2026-11-30, Statistiche › Canali) ──
+def ingressi(da: str, a: str) -> Dict[str, Any]:
+    """Visitatori per provenienza d'ingresso (provenienza + utm_source del primo evento del giorno)
+    e quanti di loro aprono «Prenota». Torna {"righe": [{provenienza, utm_source, visitatori,
+    clic_prenota}], "dati_dal": primo giorno che ha gli ingressi}. I giorni chiusi prima del
+    2026-11-30 non li hanno (l'hash era già azzerato)."""
+    d0, d1 = date.fromisoformat(da), date.fromisoformat(a)
+    oggi = _adesso().date()
+    conn = get_sito_conn()
+    try:
+        manutenzione(conn, oggi)
+        righe = _righe_periodo(conn, d0, d1, oggi)
+        dal = conn.execute("SELECT MIN(giorno) FROM sito_giorni WHERE dimensione = 'ingresso'").fetchone()[0]
+    finally:
+        conn.close()
+    tot: Dict[str, Dict[str, Any]] = {}
+    for g, dim, val, n in righe:
+        if dim not in ("ingresso", "ingresso_prenota"):
+            continue
+        prov, _, utm = val.partition(_SEP_INGRESSO)
+        t = tot.setdefault(val, {"provenienza": prov, "utm_source": utm or None, "visitatori": 0, "clic_prenota": 0})
+        t["visitatori" if dim == "ingresso" else "clic_prenota"] += n
+        dal = dal or g
+    return {"righe": sorted(tot.values(), key=lambda x: -x["visitatori"]), "dati_dal": dal}

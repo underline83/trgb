@@ -1,4 +1,4 @@
-# @version: v1.1 (2026-11-29) — passo «menù particolare» (solo menù / menù o carta); v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
+# @version: v1.2 (2026-11-30) — provenienza delle prenotazioni dal sito (instagram, google…); v1.1 (2026-11-29) — passo «menù particolare» (solo menù / menù o carta); v1.0 (2026-11-27) — percorso unico delle prenotazioni prese da TRGB: form, sito, Q, walk-in
 # -*- coding: utf-8 -*-
 """
 Inserire una prenotazione — Modulo: prenotazioni — [core]
@@ -83,6 +83,70 @@ DESCRIZIONE = {
 
 STATI_OPERATORE = ("RECORDED", "OPTION", "WAITLIST")
 FONTE = {OPERATORE: "manuale", CLIENTE: "sito"}
+
+# ── Provenienza (Marco 2026-11-29: «registriamo cosa arriva da instagram») ──────────
+# Da dove arriva chi prenota dal widget: il ?da= (o utm_source) del link, il ?ref= che passa il sito
+# quando incorpora il widget, altrimenti il sito da cui arriva il browser. Le prenotazioni di TheFork
+# e dello staff non l'hanno: il loro canale è già in `canale`.
+PROVENIENZE = {   # chiave → come si legge (l'ordine è quello delle statistiche)
+    "instagram": "Instagram", "facebook": "Facebook", "google": "Google", "ricerca": "Altri motori di ricerca",
+    "ai": "Assistenti AI", "sito": "Sito", "whatsapp": "WhatsApp", "newsletter": "Email e newsletter",
+    "qr": "QR", "altro": "Altro",
+}
+_PROV_PAROLE = (   # parola nel ?da= / utm_source → provenienza (la prima che combacia)
+    ("chatgpt", "ai"), ("openai", "ai"), ("perplexity", "ai"), ("gemini", "ai"), ("claude", "ai"),
+    ("copilot", "ai"), ("ai", "ai"),
+    ("instagram", "instagram"), ("ig", "instagram"),
+    ("facebook", "facebook"), ("fb", "facebook"), ("meta", "facebook"),
+    ("google", "google"), ("gbp", "google"), ("maps", "google"),
+    ("bing", "ricerca"), ("yahoo", "ricerca"), ("duckduckgo", "ricerca"), ("ecosia", "ricerca"),
+    ("whatsapp", "whatsapp"), ("wa", "whatsapp"),
+    ("newsletter", "newsletter"), ("email", "newsletter"), ("mail", "newsletter"),
+    ("brevo", "newsletter"), ("mailchimp", "newsletter"),
+    ("qr", "qr"), ("qrco", "qr"), ("sito", "sito"), ("site", "sito"), ("web", "sito"), ("tregobbi", "sito"),
+)
+_PROV_DOMINI = (   # pezzo del dominio da cui arriva il browser → provenienza (la prima che combacia)
+    ("chatgpt.", "ai"), ("openai.", "ai"), ("perplexity.", "ai"), ("gemini.google", "ai"), ("claude.ai", "ai"),
+    ("copilot.", "ai"),
+    ("instagram.", "instagram"), ("facebook.", "facebook"), ("fb.com", "facebook"), ("fb.me", "facebook"),
+    ("com.google.android.gm", "newsletter"), ("mail.", "newsletter"), ("outlook.", "newsletter"),
+    ("google.", "google"),
+    ("bing.", "ricerca"), ("yahoo.", "ricerca"), ("duckduckgo.", "ricerca"), ("brave.", "ricerca"),
+    ("ecosia.", "ricerca"), ("qwant.", "ricerca"), ("startpage.", "ricerca"),
+    ("whatsapp.", "whatsapp"), ("wa.me", "whatsapp"), ("qrco.", "qr"),
+)
+
+
+def provenienza(da: Any = None, ref: Any = None, dominio: Any = None) -> Optional[str]:
+    """La provenienza normalizzata (chiave di PROVENIENZE) o None se non si sa.
+    da = ?da= / utm_source del link; ref = dominio da cui arriva il browser (o il ?ref= del sito
+    che incorpora il widget); dominio = dove gira il widget (prenota.tregobbi.it → tregobbi.it è «sito»)."""
+    v = re.sub(r"[^a-z0-9]+", " ", str(da or "").lower()).strip()
+    if v:
+        parole = v.split()
+        for chiave, prov in _PROV_PAROLE:
+            if chiave in parole or (len(chiave) > 3 and chiave in v):
+                return prov
+        return "altro"
+    h = _host(ref)
+    if h == "interno":      # le visite del sito chiamano così chi viene da un'altra pagina del sito
+        return "sito"
+    if h and h != "diretto":
+        for pezzo, prov in _PROV_DOMINI:
+            if pezzo in h:
+                return prov
+        base = ".".join(_host(dominio).split(".")[-2:])
+        if base and "." in base and (h == base or h.endswith("." + base)):
+            return "sito"
+        return "altro"
+    return None
+
+
+def _host(v: Any) -> str:
+    h = re.sub(r"^[a-z]+://", "", str(v or "").lower().strip())
+    return h.split("/")[0].split(":")[0].strip(".")
+
+
 LINGUE_SITO = {"it": "it_IT", "en": "en_GB", "fr": "fr_FR", "de": "de_DE", "es": "es_ES", "uk": "uk_UA"}
 
 _lock = threading.Lock()   # due inserimenti sull'ultimo posto: uno solo passa
@@ -532,8 +596,8 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
                     allergie_segnalate, tavolo_esterno, seggioloni,
                     data_prenotazione, prenotato_da, turno, fonte, creato_da,
                     token_cancellazione, tenuto_fino_al, persona_nome, durata_min,
-                    nome_ospite, cognome_ospite, menu_template_id, menu_nome
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    nome_ospite, cognome_ospite, menu_template_id, menu_nome, provenienza
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','localtime'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 cliente_id, data,
                 ora if chi == OPERATORE else f"{ora[:5]}:00",
@@ -554,6 +618,7 @@ def inserisci(dati: Dict[str, Any], chi: str, autore: str = "staff",
                 dati.get("nome") if chi == CLIENTE else None,
                 dati.get("cognome") if chi == CLIENTE else None,
                 menu_id, menu_nome,
+                (dati.get("provenienza") if dati.get("provenienza") in PROVENIENZE else None) if chi == CLIENTE else None,
             ))
             pid = cur.lastrowid
             if chi == OPERATORE and persona and cliente_id:
