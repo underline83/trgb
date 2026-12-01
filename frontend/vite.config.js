@@ -131,6 +131,12 @@ export default defineConfig(({ mode }) => ({
     // (frontend statico). Dopo un push esce il banner «aggiornamento disponibile»
     // (version.json «live», vedi versionJsonPlugin) e ricarica chi sta usando.
     hmr: mode === "vps" ? false : true,
+    // hmr:false da solo NON basta (verificato 2026-12-01 sul client servito):
+    // il client apre comunque il WebSocket e alla caduta fa location.reload().
+    // ws:false spegne il server WebSocket: il client non si collega mai, quindi
+    // non ha niente da «perdere» e non ricarica. (In console resta un errore
+    // «[vite] failed to connect to websocket»: è atteso.)
+    ...(mode === "vps" ? { ws: false } : {}),
 
     watch: {
       ignored: [
