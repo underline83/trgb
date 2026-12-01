@@ -21,11 +21,27 @@ const APP_VERSION = readAppVersion();
 // - Dev mode (VPS): middleware serve la risposta dinamicamente
 // - Build mode: scrive version.json nella cartella dist
 function versionJsonPlugin() {
-  const payload = () => JSON.stringify({ version: BUILD_VERSION, built: new Date().toISOString() });
+  // «revisione»: in produzione su dev server (--mode vps) cambia ogni volta che
+  // un push tocca i sorgenti del frontend (2026-12-01). BUILD_VERSION da sola
+  // cambia solo quando Vite riparte, quindi dopo un push normale il banner
+  // «aggiornamento disponibile» non usciva mai. Con `live: true` il client
+  // confronta con la revisione vista all'apertura (useUpdateChecker).
+  let revisione = BUILD_VERSION;
+  let live = false;
+  const payload = () =>
+    JSON.stringify({ version: revisione, built: new Date().toISOString(), ...(live ? { live: true } : {}) });
   return {
     name: "version-json",
     // Dev server: middleware intercetta /version.json prima di public/
     configureServer(server) {
+      live = server.config.mode === "vps";
+      if (live) {
+        const sorgente = (f) =>
+          /[\\/]frontend[\\/](src|public)[\\/]/.test(f) || /[\\/]frontend[\\/]index\.html$/.test(f);
+        server.watcher.on("all", (_evento, file) => {
+          if (file && sorgente(file)) revisione = `${BUILD_VERSION}.${Date.now()}`;
+        });
+      }
       server.middlewares.use("/version.json", (_req, res) => {
         res.setHeader("Content-Type", "application/json");
         res.setHeader("Cache-Control", "no-cache, no-store");
@@ -112,7 +128,8 @@ export default defineConfig(({ mode }) => ({
     // 2026-12-01 — in produzione (--mode vps) niente collegamento HMR: quando
     // cadeva (iPhone in secondo piano, push) il client di Vite ricaricava la
     // pagina da solo e si perdeva il lavoro a metà. Cerotto fino a T.2b
-    // (frontend statico). Dopo un push si ricarica a mano / dal banner.
+    // (frontend statico). Dopo un push esce il banner «aggiornamento disponibile»
+    // (version.json «live», vedi versionJsonPlugin) e ricarica chi sta usando.
     hmr: mode === "vps" ? false : true,
 
     watch: {
