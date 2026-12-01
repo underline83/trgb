@@ -58,7 +58,7 @@ function htmlVersionInjectorPlugin() {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), versionJsonPlugin(), htmlVersionInjectorPlugin()],
 
   // Inietta costanti globali in tutto il codice JS
@@ -109,6 +109,12 @@ export default defineConfig({
     port: 5173,
     allowedHosts: ["app.tregobbi.it", "prenota.tregobbi.it"], // prenota.* = solo la pagina di prenotazione
 
+    // 2026-12-01 — in produzione (--mode vps) niente collegamento HMR: quando
+    // cadeva (iPhone in secondo piano, push) il client di Vite ricaricava la
+    // pagina da solo e si perdeva il lavoro a metà. Cerotto fino a T.2b
+    // (frontend statico). Dopo un push si ricarica a mano / dal banner.
+    hmr: mode === "vps" ? false : true,
+
     watch: {
       ignored: [
         "**/.DS_Store",
@@ -119,14 +125,4 @@ export default defineConfig({
       ]
     }
   }
-});
-
-
-
-
-
-
-
-
-
-
+}));
