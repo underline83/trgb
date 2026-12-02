@@ -1,4 +1,6 @@
-# @version: v1.2 (2026-11-21) — «🗑 Cestina» dalla Posta: cestina() sposta UNA mail di una casella nel suo Cestino
+# @version: v1.3 (2026-12-02) — caselle personali: verifica_accesso() (bozze, invii e cestino solo sulle caselle che
+#   chi chiede può vedere: email_caselle_service.consentite) e bozze(solo=…)
+# v1.2 (2026-11-21) — «🗑 Cestina» dalla Posta: cestina() sposta UNA mail di una casella nel suo Cestino
 #   (MOVE; senza MOVE: COPY + \Deleted), segnata letta. Mai la PEC, mai l'Inviata, mai trgb@ (Marco, 21/11)
 # v1.1 (2026-11-20) — risposte che si agganciano e bozze che spariscono (caso Ritchie, info@, 20/11):
 #   · capacità IMAP rilette DOPO il login (Aruba annuncia UIDPLUS/MOVE solo lì): prima l'UID EXPUNGE non partiva
@@ -294,8 +296,40 @@ def leggi_bozza(bozza_id: int) -> Optional[dict]:
     return dict(r) if r else None
 
 
+def verifica_accesso(solo: Optional[set], vede_trgb: bool = True, bozza_id: Optional[int] = None,
+                     email_id: Optional[int] = None, rif_fonte: Optional[str] = None,
+                     rif_id: Optional[int] = None, casella: Optional[str] = None) -> None:
+    """Ferma chi lavora su una casella che non può vedere (caselle personali, 2026-12-02).
+    `solo` = id consentiti (email_caselle_service.consentite; None = tutte), vede_trgb = ha la
+    posta del locale (casella del gestionale). Si passa quello che si sta per toccare: una
+    bozza, una mail da cestinare, oppure i dati di una bozza nuova (rif_fonte + rif_id, casella).
+    Una mail o una bozza di una casella non visibile risulta «non trovata»."""
+    def _ok(cid: Optional[str]) -> bool:
+        return (vede_trgb if cid == "trgb" else (solo is None or cid in solo))
+
+    if bozza_id is not None:
+        b = leggi_bozza(bozza_id)
+        if b and not _ok(b["casella"]):
+            raise ErroreScrittura(f"Bozza {bozza_id} non trovata (404)")
+    if email_id is not None:
+        cid = caselle.casella_di_mail(email_id)
+        if cid and not _ok(cid):
+            raise ErroreScrittura(f"Mail {email_id} non trovata (404)")
+    if rif_fonte == "trgb" and not vede_trgb:
+        raise ErroreScrittura("La casella del gestionale è della posta del locale: non è fra le tue (403)")
+    if rif_fonte == "casella" and rif_id:
+        cid = caselle.casella_di_mail(rif_id)
+        if cid and not _ok(cid):
+            raise ErroreScrittura(f"Mail {rif_id} non trovata (404)")
+    if casella:
+        c = caselle.trova(casella)
+        if c and not _ok(c["id"]):
+            raise ErroreScrittura(f"Casella «{casella}» non trovata tra quelle che puoi usare (403)")
+
+
 def bozze(stato: Optional[str] = "bozza", rif_fonte: Optional[str] = None, rif_id: Optional[int] = None,
-          limite: int = 50) -> List[dict]:
+          limite: int = 50, solo: Optional[set] = None, vede_trgb: bool = True) -> List[dict]:
+    """`solo` / vede_trgb: come verifica_accesso (le bozze delle caselle non visibili non escono)."""
     init_email_db()
     where, par = [], []
     if stato:
@@ -315,7 +349,8 @@ def bozze(stato: Optional[str] = "bozza", rif_fonte: Optional[str] = None, rif_i
                              f"ORDER BY id DESC LIMIT ?", par + [max(1, min(int(limite), 200))]).fetchall()
     finally:
         conn.close()
-    return [_riga_bozza(r) for r in righe]
+    return [_riga_bozza(r) for r in righe
+            if (vede_trgb if r["casella"] == "trgb" else (solo is None or r["casella"] in solo))]
 
 
 # ═════════════════════════════ preparare ═════════════════════════════

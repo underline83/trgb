@@ -5,7 +5,8 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import useModuleAccess from "../hooks/useModuleAccess";
 
-export default function ProtectedRoute({ module, sub, roles, children }) {
+// anySub (2026-12-02): basta UNO dei sotto-moduli elencati (pagina Posta: posta del locale o casella personale).
+export default function ProtectedRoute({ module, sub, anySub, roles, children }) {
   const { canAccessModule, canAccessSub, loading } = useModuleAccess();
 
   // Durante il caricamento dei permessi, non bloccare (sarà rapido)
@@ -28,6 +29,10 @@ export default function ProtectedRoute({ module, sub, roles, children }) {
 
   // Check sotto-modulo (se specificato)
   if (sub && !canAccessSub(module, sub)) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (anySub && !anySub.some((s) => canAccessSub(module, s))) {
     return <Navigate to="/" replace />;
   }
 

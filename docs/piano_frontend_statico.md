@@ -1,0 +1,101 @@
+# Piano — Frontend statico in produzione (T.2b)
+
+> Scritto il 2026-12-02. Stato: **DA FARE**, primo della fila (Marco, 2026-12-02).
+> Sostituisce i passi sparsi in `analisi_hardening_vps.md §3.A`. Niente di questo è ancora stato eseguito.
+
+## Perché adesso
+
+1. **È il prerequisito dell'app** (Capacitor impacchetta una build, non un dev server). Il refactor monorepo R1–R8c è chiuso: questo è l'unico blocco tecnico rimasto prima di Capacitor.
+2. **`prenota.tregobbi.it` gira sullo stesso Vite dev** (`allowedHosts` in `vite.config.js`). Dal 1° gennaio 2027 il widget TRGB sostituisce TheFork sul sito: la pagina pubblica di prenotazione non deve dipendere da un dev server.
+3. **Il cerotto del 2026-12-01** (`hmr:false` + `ws:false` in `--mode vps`) cade da solo: con i file statici non esiste più niente che ricarichi la pagina.
+4. Sorgenti e sourcemap non più esposti, pagine più veloci, niente «Vite è caduto = gestionale giù».
+
+## Cosa NON cambia
+
+- Codice React: zero modifiche previste.
+- Sviluppo sul Mac: resta `npm run dev` su `localhost:5173`.
+- `./push.sh "messaggio"`: stesso comando. La build la fa il VPS.
+- Backend, database, connettore MCP: non toccati.
+
+## Stato letto dal repo (2026-12-02)
+
+| Cosa | Stato |
+|---|---|
+| `vite.config.js` — `build` con chunk per modulo, `version.json` scritto in `dist/` | già pronto |
+| `frontend/.env.production` → API `https://trgb.tregobbi.it` | già pronto |
+| `sw.js` network-first, cache legata a `BUILD_VERSION` | già pronto |
+| Banner «aggiornamento disponibile» (`useUpdateChecker`) | c'è; oggi usa `live:true` del dev server, con la build torna al confronto su `version` |
+| Config nginx di `app.tregobbi.it` | **non è nel repo** (`deploy/sites/` ha solo prenota, trgb.it, underlinestudio.it) → va letta dal VPS |
+| Hook post-receive sul VPS | **non è nel repo** → va letto dal VPS |
+| `push.sh` | riavvia `trgb-frontend` solo con `-f`; nessuna build |
+
+## Da verificare PRIMA di toccare qualcosa
+
+- **V1 — Variabili in `--mode vps`.** Non esiste `frontend/.env.vps`: da dove prende oggi `VITE_API_BASE_URL` il servizio? (unit systemd o `.env` sul VPS). La build usa `.env.production`: controllare che il valore sia lo stesso.
+- **V2 — La build passa?** Mai fatta dal 2026-08-02. `npm run build` sul Mac, poi `npm run preview`.
+- **V3 — Tempo e memoria della build sul VPS.** Se la RAM non basta, la build si fa sul Mac dentro `push.sh` e si carica `dist/` (alternativa B).
+- **V4 — `prenota.tregobbi.it`.** Come nginx la limita alla sola pagina di prenotazione, e che regga con i file statici.
+- **V5 — Carta vini pubblica** su `trgb.tregobbi.it`: è servita dal backend, non dovrebbe essere toccata. Confermare.
+
+## Due strade per la build
+
+| | A — build sul VPS (hook) | B — build sul Mac (push.sh) |
+|---|---|---|
+| Come | post-receive: `npm ci && npm run build` | `push.sh` builda e carica `dist/` |
+| Pro | push identico a oggi; un solo posto che builda | il VPS non fatica; l'errore di build si vede prima del push |
+| Contro | serve RAM sul VPS; build fallita = va gestita | push più lento; dipende dal Mac |
+| Scelta di partenza | **A**, come deciso l'8/5/2026 | riserva se V3 va male |
+
+In entrambi i casi la build va in una cartella nuova e si scambia solo se è riuscita (`dist.new` → `dist`): una build rotta non spegne mai il gestionale.
+
+## Passi
+
+**Fase 0 — Prova sul Mac (30-45 min, nessun rischio, si può fare in qualsiasi giorno)**
+1. `cd frontend && npm run build` → deve finire senza errori.
+2. `npm run preview` e giro delle pagine a rischio: Magazzino Vini (thead fisso, 1266 vini), Scheda Vino (tab e parti lazy), Dashboard Vini (Recharts), Prenotazioni › Servizio e Mappa, Comanda, schermo di cucina, pagina pubblica di prenotazione.
+3. Console pulita. Se una pagina si rompe: si sistema e si riparte da 1. **Niente VPS finché la Fase 0 non è verde.**
+
+**Fase 1 — Lettura del VPS (15 min, sola lettura)**
+4. Leggere config nginx di `app.` e `prenota.`, unit `trgb-frontend.service`, hook post-receive. Chiudere V1, V3, V4, V5.
+5. Salvare le config attuali nel repo (`deploy/sites/app.tregobbi.it/`) — oggi mancano.
+
+**Fase 2 — Passaggio (1-2 ore, a osteria chiusa)**
+6. Copia di sicurezza delle config nginx.
+7. Hook: build in `dist.new`, scambio solo se riuscita.
+8. nginx `app.tregobbi.it`: `root …/frontend/dist`, `try_files $uri /index.html`, `assets/` con cache lunga, `index.html`, `sw.js`, `version.json` e `manifest.webmanifest` **senza cache**. Vite resta acceso su 5173 come riserva.
+9. Stessa cosa per `prenota.tregobbi.it`.
+10. `nginx -t`, reload, primo push con commit dedicato.
+
+**Fase 3 — Verifica (30 min + 24-48 ore di osservazione)**
+11. Login, Vini, Acquisti, Cucina, Prenotazioni, Comanda, da Mac, iPad e iPhone (icona sulla Home).
+12. Push di prova: la notifica arriva e apre TRGB.
+13. Push finto di una modifica: esce il banner «aggiornamento disponibile».
+14. Prenotazione di prova da `prenota.tregobbi.it`.
+
+**Fase 4 — Chiusura (dopo 24-48 ore senza problemi)**
+15. Spegnere e disabilitare `trgb-frontend.service`; togliere la riserva da nginx.
+16. Togliere il cerotto HMR e il ramo `live` da `vite.config.js`; `push.sh -f` non riavvia più `trgb-frontend`.
+17. Docs: chiudere T.2b in `roadmap.md` e §3.A in `analisi_hardening_vps.md`, aggiornare `deploy.md` e `installazione_nuovo_server.md`, cancellare la regola «non si fa la build».
+
+## Ritorno indietro
+
+Fino alla Fase 4 è un comando: si rimette la config nginx salvata al passo 6 e si ricarica nginx. Vite è ancora acceso, il gestionale torna com'era in meno di un minuto. Nessun dato è coinvolto.
+
+## Rischi
+
+| Rischio | Quanto | Come si copre |
+|---|---|---|
+| Una pagina funziona in dev e non in build (import lazy, ordine dei chunk) | medio | Fase 0 sul Mac |
+| Telefono con la versione vecchia in cache dopo un push | medio | `index.html`/`sw.js`/`version.json` senza cache + banner; passo 13 |
+| Chunk vecchio richiesto dopo un push (pagina aperta da ore) | basso | banner di aggiornamento; `assets/` della build precedente tenuti un giro |
+| Build fallita sul VPS | basso | `dist.new` + scambio solo se riuscita |
+| Farlo sotto le feste | alto se va storto | fatto il 9/12, tre settimane prima del widget; Vite di riserva fino alla Fase 4 |
+
+## Quando (deciso)
+
+**Mercoledì 9 dicembre 2026** per il passaggio (Fase 2) — Marco, 2026-12-02: «mercoledì 9 (o forse anticipiamo pure se saremo pronti)».
+Si può anticipare se Fase 0 e Fase 1 sono chiuse e verdi; la Fase 2 resta comunque a osteria chiusa.
+
+## Dopo: verso l'app
+
+Chiuso T.2b: Capacitor (iOS + Android), canale APNs nel mattone notifiche, account Apple Developer (99 USD/anno) e Google Play (25 USD una volta). Stima di aprile 2026: 3-6 settimane di lavoro.

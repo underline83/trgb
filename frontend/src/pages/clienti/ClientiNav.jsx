@@ -1,4 +1,4 @@
-// @version: v1.6 — tab «💬 WhatsApp» col numero delle chat da rispondere; Posta e WhatsApp visibili secondo la matrice Moduli (sub clienti/posta e clienti/whatsapp, 2026-11-24) · v1.5 — badge Impostazioni sempre aggiornato (evento «clienti:diff-count», 2026-11-16) · v1.4 — tab «📥 Posta» (solo admin) col numero delle mail da gestire (2026-11-13) · v1.3 — redesign: «Anagrafica» diventa «Clienti», «Dashboard» diventa «Statistiche»; via «Prenotazioni» (ora Prenotazioni › Archivio) · v1.2-clienti-nav
+// @version: v1.7 — tab «📥 Posta» anche per chi ha solo la casella personale (sub clienti/posta_mia, 2026-12-02) · v1.6 — tab «💬 WhatsApp» col numero delle chat da rispondere; Posta e WhatsApp visibili secondo la matrice Moduli (sub clienti/posta e clienti/whatsapp, 2026-11-24) · v1.5 — badge Impostazioni sempre aggiornato (evento «clienti:diff-count», 2026-11-16) · v1.4 — tab «📥 Posta» (solo admin) col numero delle mail da gestire (2026-11-13) · v1.3 — redesign: «Anagrafica» diventa «Clienti», «Dashboard» diventa «Statistiche»; via «Prenotazioni» (ora Prenotazioni › Archivio) · v1.2-clienti-nav
 // Tab navigation per il modulo Clienti CRM
 // Import, Duplicati, Mailchimp spostati dentro Impostazioni (sidebar)
 import React, { useState, useEffect } from "react";
@@ -12,7 +12,7 @@ const TABS = [
   { key: "lista", label: "Clienti", path: "/clienti/lista", icon: "📇" },
   { key: "preventivi", label: "Preventivi", path: "/clienti/preventivi", icon: "📋" },
   // Posta e WhatsApp: chi le vede lo decide la matrice Moduli (Impostazioni Sistema › Moduli)
-  { key: "posta", label: "Posta", path: "/clienti/posta", icon: "📥", sub: "posta" },
+  { key: "posta", label: "Posta", path: "/clienti/posta", icon: "📥", sub: "posta", ancheSub: "posta_mia" },
   { key: "whatsapp", label: "WhatsApp", path: "/clienti/whatsapp", icon: "💬", sub: "whatsapp" },
   { key: "giftcard", label: "Gift Card", path: "/clienti/giftcard", icon: "🎁" },
   { key: "dashboard", label: "Statistiche", path: "/clienti/dashboard", icon: "📊" },
@@ -66,7 +66,7 @@ export default function ClientiNav({ current, diffCount: externalDiffCount }) {
 
   // superadmin eredita tutti i permessi di admin (allineato a useModuleAccess.roleMatch)
   const visibleTabs = TABS.filter((tab) => {
-    if (tab.sub) return !permessiInCarico && canAccessSub("clienti", tab.sub);
+    if (tab.sub) return !permessiInCarico && (canAccessSub("clienti", tab.sub) || (!!tab.ancheSub && canAccessSub("clienti", tab.ancheSub)));
     return !tab.roles || tab.roles.includes(role) || (role === "superadmin" && tab.roles.includes("admin"));
   });
 
@@ -83,7 +83,7 @@ export default function ClientiNav({ current, diffCount: externalDiffCount }) {
       homePath="/clienti"
       color="teal"
       tabs={visibleTabs.map((t) => {
-        const { sub, ...tab } = t;
+        const { sub, ancheSub, ...tab } = t;
         if (t.key === "impostazioni") return { ...tab, badge: diffCount };
         if (t.key === "posta") return { ...tab, badge: posta };
         if (t.key === "whatsapp") return { ...tab, badge: whatsapp };

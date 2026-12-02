@@ -284,6 +284,39 @@ EXCH = "<BESPR01MB594171AA763DB8AD44ACDFEE3E8C782@BESPR01MB594171.eurprd01.prod.
 EXCH_PRIMA = "<BESPR01MB594171D29D420581546DF341B68C702@BESPR01MB594171.eurprd01.prod.exchangelabs.com>"
 
 
+class TestAccessoPersonali(Base):
+    """Caselle personali (2026-12-02): bozze, invii e cestino solo dove chi chiede può vedere."""
+    def test_verifica_accesso(self):
+        C.salva_casella({"indirizzo": "marco@tregobbi.it", "imap_host": "imaps.aruba.it", "password": "m"}, di="marco")
+        conn = get_email_conn()
+        conn.execute(
+            """INSERT INTO email_posta (id, casella, cartella, ruolo, uid, uidvalidity, message_id, mittente, a, oggetto,
+               data, testo, presente) VALUES (30, 'marco-tregobbi-it', 'INBOX', 'in_arrivo', 1, 1, '<b1@banca.it>',
+               'dir@banca.it', 'marco@tregobbi.it', 'Il tuo fido', '2026-12-01 10:00:00', 'Buongiorno', 1)""")
+        conn.commit()
+        conn.close()
+        marco = C.consentite({"username": "marco", "role": "admin"})
+        paolo = C.consentite({"username": "paolo", "role": "admin"})
+        solo_sua = C.consentite({"username": "marco", "role": "sala"}, locali=False)
+        s = ScrittoreFinto()
+        W.verifica_accesso(marco, rif_fonte="casella", rif_id=30)
+        b = W.crea_bozza("Grazie, ci sentiamo.", "marco", rif_fonte="casella", rif_id=30, apri=s)
+        self.assertEqual(b["casella"], "marco-tregobbi-it")
+        for chiamata in (dict(rif_fonte="casella", rif_id=30), dict(email_id=30), dict(bozza_id=b["id"]),
+                         dict(casella="marco@tregobbi.it"), dict(casella="marco")):
+            with self.assertRaises(W.ErroreScrittura, msg=str(chiamata)):
+                W.verifica_accesso(paolo, **chiamata)
+        W.verifica_accesso(paolo, rif_fonte="casella", rif_id=10)           # info@: è del locale
+        W.verifica_accesso(paolo, rif_fonte="trgb", rif_id=5)
+        with self.assertRaises(W.ErroreScrittura):                           # solo la sua: niente gestionale
+            W.verifica_accesso(solo_sua, False, rif_fonte="trgb", rif_id=5)
+        with self.assertRaises(W.ErroreScrittura):
+            W.verifica_accesso(solo_sua, False, rif_fonte="casella", rif_id=10)
+        W.verifica_accesso(solo_sua, False, bozza_id=b["id"])
+        self.assertEqual([x["id"] for x in W.bozze(solo=marco)], [b["id"]])
+        self.assertEqual(W.bozze(solo=paolo), [])
+
+
 class TestRisposteExchange(Base):
     """Caso del 20/11 (Ritchie, info@): Message-ID lunghi di Exchange, in maiuscolo."""
     def setUp(self):

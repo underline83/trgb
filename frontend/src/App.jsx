@@ -605,7 +605,7 @@ export default function App() {
         <Route path="/clienti/preventivi" element={<ProtectedRoute module="clienti"><ClientiPreventivi /></ProtectedRoute>} />
         <Route path="/clienti/preventivi/:id" element={<ProtectedRoute module="clienti"><ClientiPreventivoScheda /></ProtectedRoute>} />
         <Route path="/clienti/giftcard" element={<ProtectedRoute module="clienti"><ClientiGiftCard /></ProtectedRoute>} />
-        <Route path="/clienti/posta" element={<ProtectedRoute module="clienti" sub="posta"><ClientiPosta /></ProtectedRoute>} />
+        <Route path="/clienti/posta" element={<ProtectedRoute module="clienti" anySub={["posta", "posta_mia"]}><ClientiPosta /></ProtectedRoute>} />
         <Route path="/clienti/whatsapp" element={<ProtectedRoute module="clienti" sub="whatsapp"><ClientiWhatsAppChat /></ProtectedRoute>} />
         <Route path="/clienti/dashboard" element={<ProtectedRoute module="clienti" sub="dashboard"><ClientiDashboard /></ProtectedRoute>} />
         <Route path="/clienti/impostazioni" element={<ProtectedRoute module="clienti" sub="import"><ClientiImpostazioni /></ProtectedRoute>} />

@@ -1,4 +1,6 @@
-# @version: v1.6 — posta letta e lavorata da chi ha Clienti › Posta nella matrice Moduli (admin + capo sala); configurazione caselle solo admin (2026-11-24)
+# @version: v1.7 — caselle PERSONALI (2026-12-02): GET/POST /email/mie/ (ognuno la propria, sub clienti/posta_mia), campi
+#   proprietario e q su POST /email/caselle/; posta, bozze, cestino, prova e giro filtrati su ciò che l'utente può vedere
+# v1.6 — posta letta e lavorata da chi ha Clienti › Posta nella matrice Moduli (admin + capo sala); configurazione caselle solo admin (2026-11-24)
 # v1.5 — POST /email/posta/{id}/cestina: «🗑 Cestina» dalla pagina Posta (2026-11-21)
 # v1.4 — bozze e invii: /email/bozze (crea, elenco, invia, annulla) (2026-11-20)
 # v1.3 — le altre caselle del locale in sola lettura: /email/caselle/, /email/posta (2026-11-19)
@@ -58,6 +60,14 @@ LE ALTRE CASELLE DEL LOCALE (v1.3, 2026-11-19) — email_caselle_service
                                         mai la PEC; email_scrittura_service.cestina)
 Solo admin. Sul server di posta l'unica rotta che sposta è /cestina; nessuna manda.
 
+CASELLE PERSONALI (v1.7, 2026-12-02) — Marco: «una casella personale legata al mio utente»
+-----------------------------------------------------------------------------------------
+  GET  /email/mie/                      le caselle di chi chiama (senza password) + se può averne
+  POST /email/mie/                      crea o sistema la PROPRIA casella (nasce sua; l'AI la legge)
+Una casella con `proprietario` la vedono lui, il superadmin e Q. Chi vede cosa lo decide
+email_caselle_service.consentite(): TUTTE le rotte di posta/bozze/cestino passano da _vede().
+Chi ha solo Clienti › «Posta · casella personale» entra nella pagina Posta e vede la sua.
+
 BOZZE E INVII (v1.4, 2026-11-20) — email_scrittura_service
 ---------------------------------------------------------
   GET  /email/bozze                 bozze (stato, rif_fonte, rif_id)
@@ -74,7 +84,7 @@ from pydantic import BaseModel
 
 from app.services import email_caselle_service, email_in_service, email_scrittura_service, email_service
 from app.services.auth_service import get_current_user, is_admin
-from app.services.permessi import richiede_ruoli, richiede_sotto_modulo
+from app.services.permessi import ha_ruoli, ha_sotto_modulo, richiede_ruoli, richiede_sotto_modulo
 
 router = APIRouter(prefix="/email", tags=["Email"])
 
@@ -133,6 +143,30 @@ def test_ep(
 # Configurare le caselle (server, password, prova, giro automatico) resta solo admin.
 _POSTA = richiede_sotto_modulo("clienti", "posta", cosa="la posta del locale")
 _ADMIN_POSTA = richiede_ruoli("admin", cosa="la configurazione delle caselle")
+# Casella personale (2026-12-02): chi può collegare la PROPRIA (matrice Moduli, nasce per admin).
+_POSTA_MIA = richiede_sotto_modulo("clienti", "posta_mia", cosa="la casella personale")
+
+
+def _posta_o_mia(current_user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    """Passa chi ha la posta del locale O la casella personale. Cosa vede lo dice _vede()."""
+    if not (ha_sotto_modulo(current_user, "clienti", "posta") or ha_sotto_modulo(current_user, "clienti", "posta_mia")):
+        raise HTTPException(status_code=403, detail="Accesso riservato a chi ha Clienti › Posta (la posta).")
+    return current_user
+
+
+def _locale(user: Dict[str, Any]) -> bool:
+    """Ha la posta del locale (caselle senza proprietario + quella del gestionale)."""
+    return ha_sotto_modulo(user, "clienti", "posta")
+
+
+def _vede(user: Dict[str, Any]) -> set:
+    """Gli id delle caselle che l'utente può vedere e lavorare (personali comprese)."""
+    return email_caselle_service.consentite(user, locali=_locale(user))
+
+
+def _http(e: Exception) -> HTTPException:
+    msg = str(e)
+    return HTTPException(status_code=404 if "(404)" in msg else 403 if "(403)" in msg else 400, detail=msg)
 
 
 class StatoMailIn(BaseModel):
@@ -270,11 +304,40 @@ class CasellaIn(BaseModel):
     attiva: Optional[bool] = None
     ruoli: Optional[List[str]] = None    # in_arrivo, inviata, spam, cestino
     cartelle: Optional[Dict[str, List[str]]] = None
+    proprietario: Optional[str] = None   # username: casella personale; "" = del locale (solo da /caselle/)
+    q: Optional[bool] = None             # la legge anche l'AI dal connettore (solo da /caselle/)
 
 
 @router.get("/caselle/")
-def caselle_stato_ep(user: Dict[str, Any] = Depends(_POSTA)):
-    return email_caselle_service.stato()
+def caselle_stato_ep(user: Dict[str, Any] = Depends(_posta_o_mia)):
+    out = email_caselle_service.stato(solo=_vede(user))
+    out["vede_trgb"] = _locale(user)
+    out["puo_personale"] = ha_sotto_modulo(user, "clienti", "posta_mia")
+    out["io"] = user["username"]
+    if ha_ruoli(user, "admin"):
+        from app.services import auth_service
+        out["utenti"] = sorted(auth_service.USERS, key=str.lower)     # per «Di chi è» in Impostazioni › Email
+    return out
+
+
+@router.get("/mie/")
+def mie_caselle_ep(user: Dict[str, Any] = Depends(_POSTA_MIA)):
+    """Le caselle personali di chi chiama (senza password), con la salute della lettura."""
+    mie = email_caselle_service.consentite(user, locali=False)
+    mie = {c["id"] for c in email_caselle_service.config()["caselle"]
+           if c["id"] in mie and c["proprietario"].lower() == user["username"].lower()}
+    st = email_caselle_service.stato(solo=mie)
+    return {"caselle": st["caselle"], "chiave_cifratura": st["chiave_cifratura"]}
+
+
+@router.post("/mie/")
+def mia_casella_salva_ep(payload: CasellaIn, user: Dict[str, Any] = Depends(_POSTA_MIA)):
+    """Crea o sistema la PROPRIA casella: nasce legata a chi la crea. Di chi è e se la legge
+    l'AI non si cambiano da qui (li decide l'amministratore)."""
+    try:
+        return email_caselle_service.salva_casella(payload.dict(exclude_none=True), di=user["username"])
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.put("/caselle/impostazioni")
@@ -287,21 +350,39 @@ def caselle_impostazioni_ep(payload: CaselleImpostazioniIn, user: Dict[str, Any]
 
 @router.post("/caselle/")
 def casella_salva_ep(payload: CasellaIn, user: Dict[str, Any] = Depends(_ADMIN_POSTA)):
+    dati = payload.dict(exclude_none=True)
+    # la casella personale di un altro la sistema solo il superadmin (l'admin non la vede)
+    if dati.get("id") and dati["id"] not in _vede(user):
+        raise HTTPException(status_code=404, detail="Casella non trovata")
+    if dati.get("proprietario"):
+        from app.services import auth_service
+        vero = next((u for u in auth_service.USERS if u.lower() == dati["proprietario"].strip().lower()), None)
+        if not vero:
+            raise HTTPException(status_code=400, detail=f"Utente «{dati['proprietario']}» non trovato")
+        dati["proprietario"] = vero
     try:
-        return email_caselle_service.salva_casella(payload.dict(exclude_none=True))
+        return email_caselle_service.salva_casella(dati)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/caselle/giro")
 def caselle_giro_ep(casella: Optional[str] = Query(None, max_length=200),
-                    user: Dict[str, Any] = Depends(_POSTA)):
+                    user: Dict[str, Any] = Depends(_posta_o_mia)):
     """Un giro adesso (lo stesso che gira da solo ogni N minuti)."""
+    if casella and casella not in _vede(user):
+        raise HTTPException(status_code=404, detail="Casella non trovata")
     return email_caselle_service.esegui_giro(solo=casella)
 
 
 @router.post("/caselle/{casella_id}/prova")
-def casella_prova_ep(casella_id: str, user: Dict[str, Any] = Depends(_ADMIN_POSTA)):
+def casella_prova_ep(casella_id: str, user: Dict[str, Any] = Depends(_posta_o_mia)):
+    """Collegamento di prova: l'admin sulle caselle che vede, ognuno sulla propria."""
+    c = email_caselle_service.trova(casella_id)
+    if not c or c["id"] != casella_id or casella_id not in _vede(user):
+        raise HTTPException(status_code=404, detail="Casella non trovata")
+    if not (ha_ruoli(user, "admin") or c["proprietario"].lower() == user["username"].lower()):
+        raise HTTPException(status_code=403, detail="Accesso riservato agli amministratori (la configurazione delle caselle).")
     return email_caselle_service.prova(casella_id)
 
 
@@ -316,32 +397,33 @@ def posta_elenco_ep(
     anche_massive: bool = Query(True),
     anche_trgb: bool = Query(True),
     limite: int = Query(100, ge=1, le=500),
-    user: Dict[str, Any] = Depends(_POSTA),
+    user: Dict[str, Any] = Depends(_posta_o_mia),
 ):
     try:
         return email_caselle_service.elenco(
             dal=dal, giorni=giorni, casella=casella, dove=[x.strip() for x in dove.split(",")] if dove else None,
             q=q, solo_da_rispondere=solo_da_rispondere, anche_massive=anche_massive, anche_trgb=anche_trgb,
-            limite=limite)
+            limite=limite, solo=_vede(user), vede_trgb=_locale(user))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/posta/{email_id}")
-def posta_leggi_ep(email_id: int, user: Dict[str, Any] = Depends(_POSTA)):
-    m = email_caselle_service.leggi(email_id)
+def posta_leggi_ep(email_id: int, user: Dict[str, Any] = Depends(_posta_o_mia)):
+    m = email_caselle_service.leggi(email_id, solo=_vede(user), vede_trgb=_locale(user))
     if not m:
         raise HTTPException(status_code=404, detail="Mail non trovata")
     return m
 
 
 @router.post("/posta/{email_id}/cestina")
-def posta_cestina_ep(email_id: int, user: Dict[str, Any] = Depends(_POSTA)):
+def posta_cestina_ep(email_id: int, user: Dict[str, Any] = Depends(_posta_o_mia)):
     """Sposta la mail nel Cestino della sua casella (anche in Mail sul Mac: le caselle sono IMAP)."""
     try:
+        email_scrittura_service.verifica_accesso(_vede(user), _locale(user), email_id=email_id)
         return email_scrittura_service.cestina(email_id, user["username"])
     except email_scrittura_service.ErroreScrittura as e:
-        raise HTTPException(status_code=404 if "(404)" in str(e) else 400, detail=str(e))
+        raise _http(e)
 
 
 # ─────────────────────────────────────────────
@@ -361,36 +443,41 @@ class BozzaIn(BaseModel):
 
 @router.get("/bozze")
 def bozze_ep(stato: Optional[str] = Query("bozza"), rif_fonte: Optional[str] = Query(None, pattern="^(casella|trgb)$"),
-             rif_id: Optional[int] = Query(None, ge=1), user: Dict[str, Any] = Depends(_POSTA)):
+             rif_id: Optional[int] = Query(None, ge=1), user: Dict[str, Any] = Depends(_posta_o_mia)):
     try:
-        return {"bozze": email_scrittura_service.bozze(stato=stato or None, rif_fonte=rif_fonte, rif_id=rif_id)}
+        return {"bozze": email_scrittura_service.bozze(stato=stato or None, rif_fonte=rif_fonte, rif_id=rif_id,
+                                                       solo=_vede(user), vede_trgb=_locale(user))}
     except email_scrittura_service.ErroreScrittura as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/bozze")
-def bozza_crea_ep(payload: BozzaIn, user: Dict[str, Any] = Depends(_POSTA)):
+def bozza_crea_ep(payload: BozzaIn, user: Dict[str, Any] = Depends(_posta_o_mia)):
     try:
+        email_scrittura_service.verifica_accesso(_vede(user), _locale(user), rif_fonte=payload.rif_fonte,
+                                                 rif_id=payload.rif_id, casella=payload.casella)
         return email_scrittura_service.crea_bozza(
             payload.testo, user["username"], rif_fonte=payload.rif_fonte, rif_id=payload.rif_id,
             casella=payload.casella, a=payload.a if payload.a else None, cc=payload.cc, oggetto=payload.oggetto,
             cita=payload.cita)
     except email_scrittura_service.ErroreScrittura as e:
-        raise HTTPException(status_code=404 if "(404)" in str(e) else 400, detail=str(e))
+        raise _http(e)
 
 
 @router.post("/bozze/{bozza_id}/invia")
-def bozza_invia_ep(bozza_id: int, user: Dict[str, Any] = Depends(_POSTA)):
+def bozza_invia_ep(bozza_id: int, user: Dict[str, Any] = Depends(_posta_o_mia)):
     """Un errore SMTP non è un 500: torna ok=false e la bozza resta da mandare."""
     try:
+        email_scrittura_service.verifica_accesso(_vede(user), _locale(user), bozza_id=bozza_id)
         return email_scrittura_service.invia_bozza(bozza_id, user["username"])
     except email_scrittura_service.ErroreScrittura as e:
-        raise HTTPException(status_code=404 if "(404)" in str(e) else 400, detail=str(e))
+        raise _http(e)
 
 
 @router.post("/bozze/{bozza_id}/annulla")
-def bozza_annulla_ep(bozza_id: int, user: Dict[str, Any] = Depends(_POSTA)):
+def bozza_annulla_ep(bozza_id: int, user: Dict[str, Any] = Depends(_posta_o_mia)):
     try:
+        email_scrittura_service.verifica_accesso(_vede(user), _locale(user), bozza_id=bozza_id)
         return email_scrittura_service.annulla_bozza(bozza_id, user["username"])
     except email_scrittura_service.ErroreScrittura as e:
-        raise HTTPException(status_code=404 if "(404)" in str(e) else 400, detail=str(e))
+        raise _http(e)

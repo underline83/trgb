@@ -783,6 +783,8 @@ Ordine dentro ogni fase: prima sola lettura → poi bozze (finiscono nelle Bozze
 | **ML.5** | Fase 2 — strumenti MCP: `mail_cerca`, `mail_leggi`, `mail_collega_pratica`, `mail_bozza` (Bozze via IMAP APPEND) | M | PARZIALE 2026-11-20: `posta_elenco`/`posta_leggi` (19/11), `posta_bozza` (APPEND nelle Bozze) + `posta_bozze`/`posta_bozza_annulla` (20/11, da pushare, mig 241); resta collega_pratica | Stesse regole della fase 1 |
 | **ML.0** | Casella del gestionale (trgb@) in sola lettura: IMAP ogni 5 min con le credenziali SMTP di M.D, `email.sqlite3` › `email_in`, abbinamento ai preventivi, `GET /email/in`, MCP `posta_trgb_elenco` / `posta_trgb_leggi` / `posta_trgb_segna_gestita` + `preventivi_senza_risposta` | M | ✅ FATTO 2026-11-13 (da pushare, mig 230) | Anticipa un pezzo di ML.4 su una casella sola; il motore `email_in_service.CasellaImap` è riusabile per la PEC (ML.1) e per le altre caselle |
 | ML.6 | Fase 2 — `mail_invia` con conferma esplicita + eventuale whitelist destinatari, via SMTP di M.D | S | ✅ FATTO 2026-11-20 (da pushare) | `posta_invia`: solo su «manda» di Marco per una bozza vista, SMTP della casella + copia nell'Inviata; PEC no. Whitelist non fatta |
+| ML.7 | **Caselle personali**: una casella legata a un utente (`proprietario`), vista da lui, dal superadmin e da Q (`q` = la legge l'AI); «✉️ La mia casella» in Clienti › Posta, sub `clienti/posta_mia`, «Di chi è» in Impostazioni › Email; connettore filtrato | M | ✅ FATTO 2026-12-02 (da pushare) — Clienti 3.55, sistema 6.25, connettore 1.27 | Nessuna migrazione (campi in `email_caselle.json`). Unico punto che decide: `email_caselle_service.consentite`. Da provare dal vivo con marco@ |
+| MQ.1 | **Q come modulo di TRGB** (idea di Marco, 2/12/2026): una pagina dove si governa Q — caselle lette e interruttori in un posto solo, Telegram da collegare, ogni quanto fa il giro, cosa notifica e a chi | L | 💡 IDEA — prima l'architettura (2-3 proposte e un mockup, Q #389) | Oggi è sparso: interruttore per casella in Impostazioni › Email, tipi di notifica in Impostazioni › Notifiche, cadenza del giro nell'agente fuori da TRGB, chiave di Q nel `.env` |
 
 
 ---
@@ -838,7 +840,7 @@ Ordine dentro ogni fase: prima sola lettura → poi bozze (finiscono nelle Bozze
 |----|------|--------|-------|------|
 | T.1 | Health check endpoint /health + UptimeRobot | S | ALTA | Monitor esterno |
 | T.2 | K-tris: 3 path PDF cedolini → tenant_dir() (residuo K-bis) | M | ALTA | Da R6.5 |
-| T.2b | **Frontend statico (Vite dev → build) in produzione** | M | **ALTA** | Vedi [`analisi_hardening_vps.md §3.A`](analisi_hardening_vps.md) + memoria `project_frontend_statico_pianificato`. Sourcemap chiusi, perf migliore, no SPF Vite crash. Pianificato primo mercoledì libero, ~3-4h con fallback Vite per 24h. Pre-requisito Capacitor (Scenario B App Store). |
+| T.2b | **Frontend statico (Vite dev → build) in produzione** | M | **ALTA** | Vedi [`analisi_hardening_vps.md §3.A`](analisi_hardening_vps.md) + memoria `project_frontend_statico_pianificato`. Sourcemap chiusi, perf migliore, no SPF Vite crash. Pianificato primo mercoledì libero, ~3-4h con fallback Vite per 24h. Pre-requisito Capacitor (Scenario B App Store). **2026-12-02: primo della fila (Marco) — piano in [`piano_frontend_statico.md`](piano_frontend_statico.md).** |
 | T.3 | Banner "nuova versione disponibile" FE (polling BUILD_VERSION) | S | MEDIA | |
 | T.4 | WAL mode coverage 6 DB rimanenti (batch cleanup) | S | MEDIA | |
 | T.5 | Migrazioni unificate ai 9 DB non-foodcost | M | MEDIA | |

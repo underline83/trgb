@@ -1,4 +1,6 @@
-// @version: v1.7 (2026-11-26) — «Rispondi con un template»: scegli un template di risposta (mig 246), TRGB lo compila adesso
+// @version: v1.8 (2026-12-02) — caselle personali: «✉️ La mia casella» (MiaCasella.jsx: ognuno collega la propria), chip
+//   «👤» per le personali, etichetta «personale» nell'elenco; chi ha solo la casella personale non vede trgb@
+// v1.7 (2026-11-26) — «Rispondi con un template»: scegli un template di risposta (mig 246), TRGB lo compila adesso
 //   (menù, prezzo, c'è posto/pieni, link), ritocchi il testo e lo salvi nelle Bozze della casella; in trgb@ riempie il «Rispondi»
 // v1.6 (2026-11-21) — «🗑 Cestina» sulle mail delle altre caselle (in arrivo/spam, non PEC): con conferma,
 //   la sposta nel Cestino della casella (anche in Mail: IMAP), POST /email/posta/{id}/cestina
@@ -22,6 +24,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { API_BASE, apiFetch } from "../../config/api";
 import ClientiNav from "./ClientiNav";
 import { Btn, StatusBadge, EmptyState } from "../../components/ui";
+import MiaCasella from "./MiaCasella";
 
 const ABBINAMENTO_LABEL = {
   in_reply_to: "risposta a un invio",
@@ -56,6 +59,7 @@ const CARTELLE = [
 
 // Nome corto della casella per i chip: il nome dato in Impostazioni, se no la parte prima della @
 function nomeCasella(c) {
+  if (c && c.proprietario) return `👤 ${c.nome || `${c.indirizzo.split("@")[0]}@`}`;
   if (!c) return "";
   if (c.nome) return c.nome;
   return c.indirizzo.includes("pec") ? `PEC ${c.indirizzo.split("@")[0]}@` : `${c.indirizzo.split("@")[0]}@`;
@@ -72,6 +76,9 @@ export default function ClientiPosta() {
   // casella: "tutte" | "trgb" (quella del gestionale, coi preventivi) | id di un'altra casella
   const [casella, setCasella] = useState(params.get("id") ? "trgb" : "tutte");
   const [caselle, setCaselle] = useState([]);
+  // cosa può fare chi guarda: posta del locale (trgb@ compresa) e/o casella personale
+  const [accesso, setAccesso] = useState({ vede_trgb: true, puo_personale: false });
+  const [miaAperta, setMiaAperta] = useState(false);
   const [daRispondere, setDaRispondere] = useState(true);
   const [cartella, setCartella] = useState(CARTELLE[0].v);
   const [vediMassive, setVediMassive] = useState(false);
@@ -96,12 +103,17 @@ export default function ClientiPosta() {
   const pannello = useRef(null);           // riquadro della mail aperta: a ogni mail nuova si riparte dall'alto
   useEffect(() => { if (pannello.current) pannello.current.scrollTop = 0; }, [idAperta, pidAperta]);
 
-  useEffect(() => {
+  const caricaCaselle = useCallback(() => {
     apiFetch(`${API_BASE}/email/caselle/`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setCaselle((d.caselle || []).filter((c) => c.attiva)))
+      .then((d) => {
+        if (!d) return;
+        setCaselle((d.caselle || []).filter((c) => c.attiva));
+        setAccesso({ vede_trgb: d.vede_trgb !== false, puo_personale: !!d.puo_personale });
+      })
       .catch(() => {});
   }, []);
+  useEffect(() => { caricaCaselle(); }, [caricaCaselle]);
 
   const showToast = (msg, isError = false) => {
     setToast({ msg, isError });
@@ -267,7 +279,7 @@ export default function ClientiPosta() {
     try {
       // casella del gestionale e/o altre caselle, secondo il selettore
       const giri = [];
-      if (casella === "tutte" || modoTrgb) giri.push(apiFetch(`${API_BASE}/email/lettura/giro`, { method: "POST" }).then((r) => r.json()));
+      if ((casella === "tutte" || modoTrgb) && accesso.vede_trgb) giri.push(apiFetch(`${API_BASE}/email/lettura/giro`, { method: "POST" }).then((r) => r.json()));
       if (!modoTrgb && caselle.length) {
         const q = casella === "tutte" ? "" : `?casella=${encodeURIComponent(casella)}`;
         giri.push(apiFetch(`${API_BASE}/email/caselle/giro${q}`, { method: "POST" }).then((r) => r.json()));
@@ -317,7 +329,7 @@ export default function ClientiPosta() {
                   ? <>La casella del gestionale, letta in sola lettura ogni pochi minuti
                       {agg?.ultimo_ok ? ` · ultima lettura ${fmtData(agg.ultimo_ok)}` : ""}
                       {dati && dati.nuove_in_casella !== undefined ? ` · ${dati.nuove_in_casella} da gestire` : ""}</>
-                  : <>{casella === "tutte" ? "Tutte le caselle del locale" : etichetta(caselle.find((c) => c.id === casella)?.indirizzo)},
+                  : <>{casella === "tutte" ? (accesso.vede_trgb ? "Tutte le caselle" : "Le tue caselle") : etichetta(caselle.find((c) => c.id === casella)?.indirizzo)},
                       lette in sola lettura ogni pochi minuti{dati && daRispondere ? ` · ${daRispondereN} da rispondere` : ""}</>}
               </p>
               {caselleKo.map((c) => (
@@ -331,15 +343,20 @@ export default function ClientiPosta() {
                 </p>
               )}
             </div>
-            <Btn variant="secondary" size="md" onClick={leggiOra} loading={leggendo} disabled={leggendo}>
-              ↻ Leggi adesso
-            </Btn>
+            <div className="flex flex-wrap gap-2">
+              {accesso.puo_personale && (
+                <Btn variant="chip" tone="violet" size="md" onClick={() => setMiaAperta(true)}>✉️ La mia casella</Btn>
+              )}
+              <Btn variant="secondary" size="md" onClick={leggiOra} loading={leggendo} disabled={leggendo}>
+                ↻ Leggi adesso
+              </Btn>
+            </div>
           </div>
 
           {/* Selettore casella */}
           <div className="flex flex-wrap gap-1 mb-2">
             {chip(casella === "tutte", () => scegliCasella("tutte"), "📬 Tutte")}
-            {chip(modoTrgb, () => scegliCasella("trgb"), "📋 trgb@ (preventivi)")}
+            {accesso.vede_trgb && chip(modoTrgb, () => scegliCasella("trgb"), "📋 trgb@ (preventivi)")}
             {caselle.map((c) => (
               <span key={c.id}>{chip(casella === c.id, () => scegliCasella(c.id), nomeCasella(c))}</span>
             ))}
@@ -667,6 +684,8 @@ export default function ClientiPosta() {
           {toast.msg}
         </div>
       )}
+      <MiaCasella open={miaAperta} onClose={() => setMiaAperta(false)}
+        onCambiata={() => { caricaCaselle(); carica(); }} />
     </>
   );
 }
@@ -694,7 +713,7 @@ function RigaCasella({ m, sel, onClick, etichetta }) {
         </div>
         <div className="text-xs text-neutral-500 truncate mt-0.5">{(m.estratto || "").replace(/\s+/g, " ")}</div>
         <div className="flex flex-wrap gap-1 mt-1">
-          {etichetta && <span className="text-[10px] px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 font-medium">{etichetta}</span>}
+          {etichetta && <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${m.personale_di ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{etichetta}</span>}
           {fuori && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">{m.dove}</span>}
           {m.pec && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">PEC{m.pec.tipo !== "messaggio" ? ` · ${m.pec.tipo}` : ""}</span>}
           {m.spam_marcato && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-600">segnata spam</span>}

@@ -547,5 +547,83 @@ class TestGiro(Base):
         self.assertNotIn(PW_INFO, r["errore"])
 
 
+class TestPersonali(Base):
+    """Caselle personali (2026-12-02): legate a un utente, viste da lui, dal superadmin e da Q."""
+    casella = TestGiro.casella
+    MARCO = {"username": "marco", "role": "admin"}
+    PAOLO = {"username": "paolo", "role": "admin"}
+    CAPO = {"username": "sara", "role": "capo_sala"}
+    SUPER = {"username": "admin", "role": "superadmin"}
+
+    def prepara(self):
+        c = C.salva_casella({"indirizzo": "marco@tregobbi.it", "imap_host": "imaps.aruba.it", "password": "m"},
+                            di="marco")
+        self.assertEqual(c["proprietario"], "marco")
+        self.assertTrue(c["q"])
+        info = self.casella()
+        marco = CasellaFinta({
+            "INBOX": {"uv": 1, "msg": {
+                1: (mail("<p1@banca.it>", "Banca <dir@banca.it>", "Il tuo fido"), set()),
+                2: (mail("<a1@gmail.com>", "Giulia <giulia@gmail.com>", "Cena per 12 sabato"), set())}},
+            "Sent": {"flag": ["\\Sent"], "uv": 2, "msg": {}},
+        })
+        C.esegui_giro(apri=lambda c, pw: info(c, pw) if c["id"] == "info-tregobbi-it" else marco(c, pw))
+
+    def test_chi_vede_cosa(self):
+        self.prepara()
+        mia, loc = "marco-tregobbi-it", "info-tregobbi-it"
+        self.assertEqual(C.consentite(self.MARCO), {mia, loc})
+        self.assertEqual(C.consentite(self.MARCO, locali=False), {mia})
+        self.assertEqual(C.consentite(self.PAOLO), {loc})                   # un altro admin: non la vede
+        self.assertEqual(C.consentite(self.CAPO), {loc})
+        self.assertEqual(C.consentite(self.CAPO, locali=False), set())
+        self.assertEqual(C.consentite(self.SUPER), {mia, loc})
+        # elenco: Paolo non vede la mail della banca, né che Giulia ha scritto anche a marco@
+        el = C.elenco(anche_trgb=False, solo=C.consentite(self.PAOLO))
+        ogg = {m["oggetto"]: m for m in el["mail"]}
+        self.assertNotIn("Il tuo fido", ogg)
+        self.assertNotIn("anche_in", ogg["Cena per 12 sabato"])
+        self.assertEqual([c["casella"] for c in el["caselle"]], ["info@tregobbi.it"])
+        with self.assertRaises(ValueError):
+            C.elenco(casella="marco", anche_trgb=False, solo=C.consentite(self.PAOLO))
+        # Marco la vede, marcata come sua
+        el = C.elenco(anche_trgb=False, solo=C.consentite(self.MARCO))
+        fido = next(m for m in el["mail"] if m["oggetto"] == "Il tuo fido")
+        self.assertEqual(fido["personale_di"], "marco")
+        self.assertEqual(fido["casella"], "marco@tregobbi.it")
+        self.assertIsNone(C.leggi(fido["id"], solo=C.consentite(self.PAOLO)))
+        self.assertEqual(C.leggi(fido["id"], solo=C.consentite(self.MARCO))["personale_di"], "marco")
+        # chi ha solo la casella personale: niente posta del locale
+        el = C.elenco(solo=C.consentite(self.MARCO, locali=False), vede_trgb=False)
+        self.assertEqual({m["casella"] for m in el["mail"]}, {"marco@tregobbi.it"})
+        self.assertEqual({c["id"] for c in C.stato(solo=C.consentite(self.PAOLO))["caselle"]}, {loc})
+
+    def test_ai_solo_se_acceso(self):
+        self.prepara()
+        Q = {"username": "Q", "role": "superadmin"}
+        self.assertIn("marco-tregobbi-it", C.consentite(Q, via_ai=True))
+        C.salva_casella({"id": "marco-tregobbi-it", "q": False})
+        self.assertEqual(C.consentite(Q, via_ai=True), {"info-tregobbi-it"})
+        self.assertIn("marco-tregobbi-it", C.consentite(self.MARCO))       # la pagina sì, l'AI no
+        ogg = {m["oggetto"] for m in C.elenco(anche_trgb=False, solo=C.consentite(Q, via_ai=True))["mail"]}
+        self.assertNotIn("Il tuo fido", ogg)
+
+    def test_ognuno_la_propria(self):
+        self.prepara()
+        with self.assertRaises(ValueError):                                 # non è sua
+            C.salva_casella({"id": "marco-tregobbi-it", "nome": "x"}, di="paolo")
+        with self.assertRaises(ValueError):                                 # quella del locale non si prende
+            C.salva_casella({"indirizzo": "info@tregobbi.it", "imap_host": "h"}, di="paolo")
+        with self.assertRaises(ValueError):
+            C.salva_casella({"id": "info-tregobbi-it", "nome": "x"}, di="paolo")
+        # da «La mia casella» non si cambia né di chi è né l'interruttore dell'AI
+        c = C.salva_casella({"id": "marco-tregobbi-it", "nome": "Marco", "proprietario": "", "q": False}, di="marco")
+        self.assertEqual((c["nome"], c["proprietario"], c["q"]), ("Marco", "marco", True))
+        # l'amministratore sì: la rende del locale
+        c = C.salva_casella({"id": "marco-tregobbi-it", "proprietario": ""})
+        self.assertEqual(c["proprietario"], "")
+        self.assertIn("marco-tregobbi-it", C.consentite(self.PAOLO))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

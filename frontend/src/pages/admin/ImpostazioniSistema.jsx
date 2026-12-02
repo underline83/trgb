@@ -1,4 +1,5 @@
-// @version: v1.6 — tab Email: un riquadro solo «📥 Caselle lette dal gestionale» (trgb@ in testa + le altre), via il riquadro «Posta in arrivo» a parte (2026-11-19)
+// @version: v1.7 — tab Email: caselle personali — «Di chi è» (utente) e «La legge anche Q» su ogni casella (2026-12-02)
+// v1.6 — tab Email: un riquadro solo «📥 Caselle lette dal gestionale» (trgb@ in testa + le altre), via il riquadro «Posta in arrivo» a parte (2026-11-19)
 // v1.5 — tab Email: «📬 Altre caselle del locale» (info@, prenotazioni@, PEC… in sola lettura: server, password cifrata, cartelle, prova, stato per casella) (2026-11-19)
 // v1.4 — tab Email: «📥 Posta in arrivo» (lettura IMAP in sola lettura, stato del job, Leggi adesso) (2026-11-13)
 // v1.3 — «Vedi come»: durata e registro sotto Utenti, solo superadmin (2026-11-06)
@@ -1206,6 +1207,8 @@ function CaselleLette() {
       if (password) body.password = password;
       ["ha_password", "password_da", "mancanti", "ultimo_giro", "ultimo_esito", "ultimo_ok", "errori_di_fila",
        "ultimo_errore", "nota", "cartelle"].forEach((k) => delete body[k]);
+      body.proprietario = body.proprietario || "";
+      body.q = body.q !== false;
       const r = await apiFetch(`${API_BASE}/email/caselle/`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
@@ -1336,6 +1339,10 @@ function CaselleLette() {
           <div key={c.id} className="bg-neutral-50 border border-neutral-200 rounded-xl p-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <strong className="text-neutral-800">{c.indirizzo}</strong>
+              {c.proprietario
+                ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-medium">👤 personale · {c.proprietario}</span>
+                : <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">del locale</span>}
+              {c.q === false && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-600 font-medium">Q non la legge</span>}
               <StatusBadge
                 tone={!c.attiva ? "neutral" : c.mancanti?.length || c.errori_di_fila > 0 ? "warning" : c.ultimo_ok ? "success" : "neutral"}
                 dot
@@ -1425,6 +1432,25 @@ function CaselleLette() {
             </div>
             <p className="text-[11px] text-neutral-400 mt-1">I nomi delle cartelle li trova da solo (anche «Posta inviata», «Indesiderata», «Cestino»).</p>
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-neutral-600 mb-1">Di chi è</label>
+            <select
+              value={form.proprietario || ""}
+              onChange={(e) => setForm((f) => ({ ...f, proprietario: e.target.value }))}
+              className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm bg-white min-h-[40px]"
+            >
+              <option value="">Del locale — la vede chi ha Clienti › Posta</option>
+              {(st.utenti || []).map((u) => <option key={u} value={u}>Personale di {u}</option>)}
+            </select>
+            <p className="text-[11px] text-neutral-400 mt-1">
+              Una casella personale è aziendale ma legata alla persona: in Posta la vedono solo lei e il superadmin.
+              Ognuno può anche collegare la propria da Clienti › Posta › «La mia casella».
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-sm min-h-[32px]">
+            <input type="checkbox" checked={form.q !== false} onChange={(e) => setForm((f) => ({ ...f, q: e.target.checked }))} />
+            La legge anche Q (l'AI, dal connettore: giro della posta, bozze di risposta)
+          </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!!form.attiva} onChange={(e) => setForm((f) => ({ ...f, attiva: e.target.checked }))} />
             Leggila

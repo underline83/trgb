@@ -3,6 +3,25 @@
 
 ---
 
+## 2026-12-02 — Clienti 3.55 / sistema 6.25 / connettore 1.27: caselle di posta personali `[core]`
+Marco: «aggiungi una casella di posta personale al sistema trgb in modo che possa aggiungere marco@tregobbi.it ma che sia legata al mio utente; in teoria potrebbe essere attivata su ogni utente. Tutte queste mail verranno monitorate da Q… va anche nel connettore». Decisioni sue del 2/12: la vedono il proprietario, il superadmin e Q; ogni utente collega la propria; sono caselle aziendali legate alla persona, con un interruttore per casella su cosa legge l'AI.
+
+### Aggiunto
+- Una casella può avere un **proprietario** (`proprietario` = username in `email_caselle.json`) e l'interruttore **«la legge anche Q»** (`q`, acceso se manca). Si legge come le altre (stesso giro, stesse tabelle): cambia chi la vede. `email_caselle_service.consentite(user, locali, via_ai)` è l'unico punto che lo decide.
+- **Clienti › Posta › «✉️ La mia casella»** (`MiaCasella.jsx`): indirizzo, server IMAP, password (cifrata), «Prova», spegni/riaccendi. `GET/POST /email/mie/`. La casella nasce legata a chi la crea; da lì non si cambia né di chi è né se la legge Q.
+- Sotto-modulo nuovo nella matrice Moduli: **Clienti › «Posta · casella personale»** (`clienti/posta_mia`), nasce per admin; chi ha solo questo entra nella pagina Posta e vede solo la sua casella (niente trgb@, niente caselle del locale).
+- **Impostazioni › Email**: su ogni casella «Di chi è» (del locale / personale di un utente) e «La legge anche Q»; etichette «👤 personale · utente» e «Q non la legge».
+- Connettore 1.27: `posta_elenco`, `posta_leggi`, `posta_bozza`, `posta_invia`, `posta_bozze`, `posta_bozza_annulla` passano da `consentite(…, via_ai=True)`. Le mail delle caselle personali hanno `personale_di`. Q le legge tutte dove l'interruttore è acceso; un admin non superadmin dal connettore vede solo la propria.
+
+### Cambiato
+- Posta, bozze, invio, cestino, «Prova» e «Leggi adesso» (`email_router` 1.7) filtrano su ciò che l'utente può vedere: una mail o una bozza di una casella non visibile risulta «non trovata»; «anche in» e le risposte elencate non nominano le caselle che non vede.
+- `ProtectedRoute` accetta `anySub` (basta uno dei sotto-moduli).
+
+### Note
+- Nessuna migrazione: i due campi stanno nel file delle caselle. Le caselle che ci sono già (info@, prenotazioni@) restano «del locale» con Q acceso.
+- Provato: `tests/test_email_caselle.py` 23/23 (3 nuovi: chi vede cosa, l'AI solo se acceso, ognuno la propria) e `tests/test_email_scrittura.py` 23/23 (1 nuovo). Le pagine compilano (parser). **Non provato**: le rotte dal vivo (qui manca FastAPI), le pagine nel browser, il connettore con una casella personale vera.
+- Idea di Marco, non fatta: **Q come modulo di TRGB** con una pagina sua (caselle e interruttori, Telegram, ogni quanto fa il giro) → roadmap MQ.1, prima l'architettura.
+
 ## 2026-11-30 — Statistiche 1.8: Prodotti per periodi, dai conti di cassa `[core]`
 Marco: «riusciamo a migliorare le statistiche prodotto?» — bozza vista prima del codice; ha chiesto le divisioni mensile, settimanale «nostra» (giovedì–martedì), settimanale di calendario e per menù (la carta stagionale).
 

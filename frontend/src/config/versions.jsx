@@ -630,6 +630,11 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.55 (2026-12-02): caselle di posta PERSONALI (Marco 2/12): una casella legata a un utente (marco@…) la vedono in
+    //   Posta lui e il superadmin, e la legge Q se «la legge l'AI» è acceso. «✉️ La mia casella» in Clienti › Posta
+    //   (MiaCasella 1.0, GET/POST /email/mie/, sub nuova clienti/posta_mia: nasce per admin); in Impostazioni › Email
+    //   «Di chi è» e «La legge anche Q». email_caselle_service 1.7 (consentite), email_scrittura_service 1.3
+    //   (verifica_accesso), email_router 1.7, ClientiPosta 1.8, ClientiNav 1.7, connettore 1.27. Nessuna migrazione.
     // 3.54 (2026-11-30): connettore 1.26 — whatsapp_invia: Q scrive al cliente su WhatsApp dal numero del locale (YCloud,
     //   clienti_whatsapp_service.invia_testo come la pagina), anteprima + codice, poi il «manda» di Marco; admin con
     //   «WhatsApp · scrivere»; solo entro 24 ore dall'ultimo messaggio del cliente (Marco 30/11).
@@ -783,7 +788,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.54",
+    version: "3.55",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -1177,6 +1182,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.25 (2026-12-02): sotto-modulo nuovo clienti/posta_mia («Posta · casella personale») — caselle di posta legate a un utente. Nessuna migrazione.
     // 6.24 (2026-11-30): mig 261 — clienti_prenotazioni.provenienza (da dove arriva chi prenota dal widget).
     // 6.23 (2026-11-29): mig 260 — clienti_impostazioni.rubrica_giorni_prenotazione (in rubrica anche chi ha una prenotazione).
     // 6.22 (2026-11-29): mig 259 — prenotazioni_menu_giorni + clienti_prenotazioni.menu_template_id / menu_nome (menù particolari).
@@ -1379,7 +1385,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.24",
+    version: "6.25",
     label: "Sistema",
     status: "stabile",
     color: "green",

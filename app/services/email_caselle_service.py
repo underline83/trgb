@@ -1,4 +1,6 @@
-# @version: v1.6 (2026-11-20) — «risposto» anche se una bozza di TRGB per quella mail risulta inviata (senza aspettare la copia
+# @version: v1.7 (2026-12-02) — caselle PERSONALI: `proprietario` (utente a cui è legata: la vedono lui, il superadmin e Q) e
+#   `q` (la legge anche l'AI dal connettore); consentite() dice quali caselle vede chi; elenco/leggi/stato filtrano
+# v1.6 (2026-11-20) — «risposto» anche se una bozza di TRGB per quella mail risulta inviata (senza aspettare la copia
 #   nell'Inviata né gli header); a fine giro email_scrittura_service.ripulisci (bozze rimaste nelle Bozze, flag \Answered)
 # v1.5 (2026-11-20) — invio per casella: smtp_host/smtp_port (dedotti dall'IMAP), puo_inviare (no per la PEC), nome_mittente; cartella Bozze trovata da sola
 # v1.4 (2026-11-20) — «scartata»: cancellata/archiviata/spostata da Marco (era in arrivo e non c'è più) o letta nel cestino/spam = vista, fuori da «da rispondere»
@@ -52,7 +54,17 @@ CONFIG (file `email_caselle.json` nella cartella dati del locale)
   segni_spam (pezzi di oggetto messi dall'antispam), caselle: [
     {id, indirizzo, nome, imap_host, imap_port, utente, password_cifrata, attiva,
      ruoli: [in_arrivo, inviata, spam, cestino], cartelle: {ruolo: [nomi]} (facoltativo:
-     se manca, le trova da sole)}]
+     se manca, le trova da sole),
+     proprietario: username (vuoto = casella del locale), q: true|false (la legge l'AI)}]
+
+CASELLE PERSONALI (Marco, 2026-12-02)
+-------------------------------------
+Una casella può essere legata a un utente (`proprietario`): è una casella aziendale ma
+della persona (marco@…). Si legge come le altre (stesso giro, stesse tabelle); cambia CHI
+la vede: il proprietario, il superadmin e Q. Le caselle senza proprietario restano «del
+locale» e le vede chi ha Clienti › Posta. `q` (acceso se manca) dice se l'AI la legge dal
+connettore: lo cambia l'amministratore da Impostazioni › Email, il proprietario lo vede.
+Chi vede cosa lo decide UNA funzione, consentite(): rotte e connettore passano da lì.
 """
 
 from __future__ import annotations
@@ -185,6 +197,8 @@ def config() -> dict:
         c["ruoli"] = ruoli or list(RUOLI)
         c["cartelle"] = {r: [x for x in v if x] for r, v in (c.get("cartelle") or {}).items()
                          if r in RUOLI and isinstance(v, list)}
+        c["proprietario"] = str(c.get("proprietario") or "").strip()
+        c["q"] = _bool(c.get("q", True))
         caselle.append(c)
     out["caselle"] = caselle
     return out
@@ -213,6 +227,48 @@ def _mancanti(c: dict, pw: Optional[str] = None) -> List[str]:
     if not (pw if pw is not None else _password(c)):
         out.append("password")
     return out
+
+
+def consentite(user: Optional[dict], locali: bool = True, via_ai: bool = False,
+               cfg: Optional[dict] = None) -> set:
+    """Gli id delle caselle che `user` può vedere e lavorare.
+    - superadmin (e Q, che lo è): tutte;
+    - gli altri: le proprie (proprietario = il suo username) + quelle del locale se `locali`
+      (= ha Clienti › Posta nella matrice Moduli: lo dice chi chiama);
+    - via_ai (connettore): solo quelle con «la legge l'AI» acceso."""
+    cfg = cfg or config()
+    nome = str((user or {}).get("username") or "").strip().lower()
+    tutto = (user or {}).get("role") == "superadmin"
+    out = set()
+    for c in cfg["caselle"]:
+        if via_ai and not c["q"]:
+            continue
+        di = c["proprietario"].lower()
+        if tutto or (di and di == nome) or (not di and locali):
+            out.add(c["id"])
+    return out
+
+
+def casella_di_mail(email_id: int) -> Optional[str]:
+    """L'id della casella di una mail di email_posta (None se la mail non c'è)."""
+    init_email_db()
+    conn = get_email_conn()
+    try:
+        r = conn.execute("SELECT casella FROM email_posta WHERE id = ?", (int(email_id),)).fetchone()
+    finally:
+        conn.close()
+    return r["casella"] if r else None
+
+
+def trova(cid: str, cfg: Optional[dict] = None) -> Optional[dict]:
+    """Una casella per id, indirizzo o inizio dell'indirizzo («info»)."""
+    cs = (cid or "").strip().lower()
+    if not cs:
+        return None
+    for c in (cfg or config())["caselle"]:
+        if cs in (c["id"], c["indirizzo"]) or c["indirizzo"].startswith(cs + "@"):
+            return c
+    return None
 
 
 def indirizzi_nostri(cfg: Optional[dict] = None) -> List[str]:
@@ -253,11 +309,18 @@ def salva_impostazioni(dati: dict) -> dict:
     return stato()
 
 
-def salva_casella(dati: dict) -> dict:
+def salva_casella(dati: dict, di: Optional[str] = None) -> dict:
     """Crea o modifica una casella (per id, o per indirizzo se nuova). `password` vuota =
     resta quella che c'è (la pagina non la rilegge mai). Nessuna casella si cancella da qui:
-    si spegne (attiva=false) e le mail già lette restano."""
+    si spegne (attiva=false) e le mail già lette restano.
+    `di` = username: è l'utente che sistema la PROPRIA casella («La mia casella»). Una
+    nuova nasce sua; una esistente la tocca solo se è sua; non cambia né di chi è né se la
+    legge l'AI (quelli li decide l'amministratore: senza `di`, campi `proprietario` e `q`)."""
     dati = dict(dati or {})
+    di = (di or "").strip() or None
+    if di:
+        dati.pop("proprietario", None)
+        dati.pop("q", None)
     indirizzo = (dati.get("indirizzo") or "").strip().lower()
     cur = _load_file()
     caselle = [dict(c) for c in cur.get("caselle") or [] if isinstance(c, dict)]
@@ -268,11 +331,20 @@ def salva_casella(dati: dict) -> dict:
             raise ValueError("Indirizzo della casella non valido")
         cid = slug(indirizzo)
         if any((c.get("id") or slug(c.get("indirizzo", ""))) == cid for c in caselle):
-            raise ValueError(f"La casella {indirizzo} c'è già")
+            raise ValueError(f"La casella {indirizzo} c'è già" + (
+                ": è fra quelle del locale o di un altro utente, chiedi all'amministratore" if di else ""))
         trovata = {"id": cid, "indirizzo": indirizzo, "attiva": True}
+        if di:
+            trovata["proprietario"] = di
         caselle.append(trovata)
+    elif di and str(trovata.get("proprietario") or "").strip().lower() != di.lower():
+        raise ValueError("Questa casella non è tua")
     elif indirizzo and indirizzo != trovata.get("indirizzo"):
         raise ValueError("L'indirizzo di una casella non si cambia: aggiungine una nuova e spegni questa")
+    if dati.get("proprietario") is not None:
+        trovata["proprietario"] = str(dati["proprietario"]).strip()
+    if dati.get("q") is not None:
+        trovata["q"] = bool(dati["q"])
     for k in ("nome", "imap_host", "utente", "smtp_host", "nome_mittente"):
         if dati.get(k) is not None:
             trovata[k] = str(dati[k]).strip()
@@ -763,14 +835,17 @@ def avvia_periodico() -> None:
 
 # ═════════════════════════════ letture ═════════════════════════════
 
-def aggiornamento(conn=None, cfg: Optional[dict] = None) -> List[Dict[str, Any]]:
-    """Per casella: ultimo giro, ultimo riuscito, errori di fila, cartelle trovate."""
+def aggiornamento(conn=None, cfg: Optional[dict] = None, solo: Optional[set] = None) -> List[Dict[str, Any]]:
+    """Per casella: ultimo giro, ultimo riuscito, errori di fila, cartelle trovate.
+    `solo` = id consentiti (None = tutte)."""
     cfg = cfg or config()
     chiudi = conn is None
     conn = conn or get_email_conn()
     out = []
     try:
         for c in cfg["caselle"]:
+            if solo is not None and c["id"] not in solo:
+                continue
             giri = [dict(r) for r in conn.execute(
                 "SELECT * FROM email_posta_giri WHERE casella = ? AND esito IN ('ok','errore') "
                 "ORDER BY id DESC LIMIT 50", (c["id"],))]
@@ -786,6 +861,7 @@ def aggiornamento(conn=None, cfg: Optional[dict] = None) -> List[Dict[str, Any]]
                 cart = None
             out.append({
                 "casella": c["indirizzo"], "attiva": c["attiva"],
+                "personale_di": c["proprietario"] or None,
                 "ultimo_giro": giri[0]["finito_at"] if giri else None,
                 "ultimo_esito": giri[0]["esito"] if giri else None,
                 "ultimo_ok": ok["finito_at"] if ok else None,
@@ -807,20 +883,25 @@ def casella_pubblica(c: dict) -> dict:
             "cartelle": c["cartelle"], "ha_password": bool(_password(c)),
             "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"], "puo_inviare": c["puo_inviare"],
             "pec": c["pec"], "nome_mittente": c["nome_mittente"],
+            "proprietario": c["proprietario"], "q": c["q"],
             "password_da": "gestionale" if pw_file else ("env" if _env_password(c["id"]) else None),
             "mancanti": _mancanti(c)}
 
 
-def stato() -> Dict[str, Any]:
-    """Per la pagina: impostazioni e caselle SENZA password + salute del job per casella."""
+def stato(solo: Optional[set] = None) -> Dict[str, Any]:
+    """Per la pagina: impostazioni e caselle SENZA password + salute del job per casella.
+    `solo` = id consentiti a chi guarda (None = tutte)."""
     from app.services import email_service
     init_email_db()
     cfg = config()
-    salute = {a["casella"]: a for a in aggiornamento(cfg=cfg)}
+    salute = {a["casella"]: a for a in aggiornamento(cfg=cfg, solo=solo)}
     caselle = []
     for c in cfg["caselle"]:
+        if solo is not None and c["id"] not in solo:
+            continue
         x = casella_pubblica(c)
-        x.update({k: v for k, v in salute.get(c["indirizzo"], {}).items() if k not in ("casella", "attiva")})
+        x.update({k: v for k, v in salute.get(c["indirizzo"], {}).items()
+                  if k not in ("casella", "attiva", "personale_di")})
         caselle.append(x)
     return {**{k: cfg[k] for k in DEFAULT}, "caselle": caselle, "chiave_cifratura": email_service._fernet() is not None}
 
@@ -872,14 +953,19 @@ def _valida_dal(dal: Optional[str]) -> Optional[str]:
 
 def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Optional[str] = None,
            dove: Optional[List[str]] = None, q: Optional[str] = None, solo_da_rispondere: bool = False,
-           anche_massive: bool = True, anche_trgb: bool = True, limite: int = 100) -> Dict[str, Any]:
+           anche_massive: bool = True, anche_trgb: bool = True, limite: int = 100,
+           solo: Optional[set] = None, vede_trgb: bool = True) -> Dict[str, Any]:
     """Le mail di tutte le caselle, dalla più recente, una volta sola per casella (la copia
     ancora presente, prima in arrivo poi spam poi cestino). `dal` vale sulla data della
     mail e prende anche le mail ARRIVATE dopo `dal` con una data più vecchia (in_ritardo:
     es. una PEC scaricata tardi). Le massive stanno a parte, solo con l'intestazione.
-    anche_trgb = in più la casella del gestionale (email_in: risposte ai preventivi)."""
+    anche_trgb = in più la casella del gestionale (email_in: risposte ai preventivi).
+    `solo` = id delle caselle che chi chiede può vedere (consentite(); None = tutte);
+    vede_trgb=False = chi chiede non ha la posta del locale: niente casella del gestionale."""
     init_email_db()
     cfg = config()
+    anche_trgb = anche_trgb and vede_trgb
+    di_chi = {c["id"]: c["proprietario"] for c in cfg["caselle"] if c["proprietario"]}
     dal = _valida_dal(dal)
     dove = [d for d in (dove or ["in_arrivo", "spam", "cestino"]) if d in RUOLI] or ["in_arrivo", "spam", "cestino"]
     where, par = [f"ruolo IN ({','.join('?' * len(dove))})"], list(dove)
@@ -894,12 +980,16 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
     ids_casella = None
     if casella:
         cs = casella.strip().lower()
-        ids_casella = [c["id"] for c in cfg["caselle"] if cs in (c["id"], c["indirizzo"], (c.get("nome") or "").lower())
-                       or c["indirizzo"].startswith(cs)]
-        if not ids_casella and not ("trgb" in cs or cs in indirizzi_nostri(cfg)):
+        ids_casella = [c["id"] for c in cfg["caselle"] if (solo is None or c["id"] in solo) and (
+                       cs in (c["id"], c["indirizzo"], (c.get("nome") or "").lower()) or c["indirizzo"].startswith(cs))]
+        if not ids_casella and not (vede_trgb and ("trgb" in cs or cs in indirizzi_nostri(cfg))):
             raise ValueError(f"casella: nessuna casella «{casella}»")
         where.append(f"casella IN ({','.join('?' * len(ids_casella))})" if ids_casella else "0")
         par += ids_casella
+    elif solo is not None:
+        visibili = sorted(solo)
+        where.append(f"casella IN ({','.join('?' * len(visibili))})" if visibili else "0")
+        par += visibili
     if q:
         for parola in q.split():
             like = f"%{parola}%"
@@ -934,7 +1024,11 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
             ph = ",".join("?" * len(blocco))
             for x in conn.execute(f"SELECT message_id, casella FROM email_posta WHERE message_id IN ({ph}) "
                                   f"AND ruolo != 'inviata'", blocco):
+                if solo is not None and x["casella"] not in solo:
+                    continue                # la copia in una casella che chi chiede non vede non si nomina
                 altrove.setdefault(x["message_id"], set()).add(indir.get(x["casella"], x["casella"]))
+            if not vede_trgb:
+                continue
             for x in conn.execute(f"SELECT message_id FROM email_in WHERE message_id IN ({ph})", blocco):
                 altrove.setdefault(x["message_id"], set()).add("trgb (gestionale)")
         # erano nella posta in arrivo? (se sì e ora stanno altrove, le ha tolte Marco)
@@ -946,7 +1040,7 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
                                   f"AND message_id IN ({ph})", blocco):
                 passate.add((x["casella"], x["message_id"]))
         trgb = []
-        if anche_trgb and not ids_casella or (casella and "trgb" in casella.lower()):
+        if anche_trgb and not ids_casella or (vede_trgb and casella and "trgb" in casella.lower()):
             trgb = _da_trgb(conn, soglia, q, limite)
     finally:
         conn.close()
@@ -970,6 +1064,7 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
                     "data": r["data"], "mittente": r["mittente"], "mittente_nome": r["mittente_nome"],
                     "oggetto": r["oggetto"],
                     "perche": "marcata spam dal provider" if r["spam_marcato"] else r["massiva_perche"],
+                    "personale_di": di_chi.get(r["casella"]),
                     "in_ritardo": in_ritardo or None}))
             continue
         scartata = _scartata(r, (r["casella"], r["message_id"]) in passate)
@@ -977,6 +1072,8 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
                                    or r["ruolo"] == "inviata"):
             continue
         riga = _riga(r, da_dove, anche, risposto, come, in_ritardo)
+        if r["casella"] in di_chi:
+            riga["personale_di"] = di_chi[r["casella"]]
         if da_noi:
             riga["da_noi"] = True
         if scartata:
@@ -999,7 +1096,7 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
     except Exception:                       # noqa: BLE001 — le bozze non bloccano la lettura
         logger.exception("bozze per l'elenco della posta")
     return {"quante": len(vere), "mail": vere, "massive": massive[:limite * 2],
-            "n_massive": len(massive), "caselle": aggiornamento(cfg=cfg),
+            "n_massive": len(massive), "caselle": aggiornamento(cfg=cfg, solo=solo),
             "trgb_aggiornamento": base.aggiornamento() if trgb or anche_trgb else None}
 
 
@@ -1102,9 +1199,11 @@ def _da_trgb(conn, soglia: Optional[str], q: Optional[str], limite: int) -> List
     return out
 
 
-def leggi(email_id: int) -> Optional[dict]:
+def leggi(email_id: int, solo: Optional[set] = None, vede_trgb: bool = True) -> Optional[dict]:
     """Una mail per intero, con le altre copie (altre cartelle, altre caselle) e le
-    risposte mandate da noi che la citano."""
+    risposte mandate da noi che la citano. `solo` = caselle che chi chiede può vedere:
+    una mail di un'altra casella è come se non ci fosse (None), e le copie o le risposte
+    che stanno in caselle che non vede non vengono elencate («risposto» resta vero)."""
     init_email_db()
     cfg = config()
     indir = _indirizzo_di(cfg)
@@ -1114,12 +1213,16 @@ def leggi(email_id: int) -> Optional[dict]:
         if not r:
             return None
         r = dict(r)
+        if solo is not None and r["casella"] not in solo:
+            return None
+        vista = lambda cid: solo is None or cid in solo                                  # noqa: E731
         copie = [{"id": x["id"], "casella": indir.get(x["casella"], x["casella"]), "dove": _dove(x["ruolo"], x["presente"])}
                  for x in conn.execute("SELECT id, casella, ruolo, presente FROM email_posta WHERE message_id = ? AND id != ?",
-                                       (r["message_id"], r["id"]))]
-        if conn.execute("SELECT 1 FROM email_in WHERE message_id = ?", (r["message_id"],)).fetchone():
+                                       (r["message_id"], r["id"])) if vista(x["casella"])]
+        if vede_trgb and conn.execute("SELECT 1 FROM email_in WHERE message_id = ?", (r["message_id"],)).fetchone():
             copie.append({"casella": "trgb (gestionale)", "dove": "posta in arrivo"})
-        risposte = [{"data": x["data"], "casella": indir.get(x["casella"], x["casella"]), "a": x["a"], "oggetto": x["oggetto"]}
+        risposte = [{"data": x["data"], "casella": indir.get(x["casella"], x["casella"]), "a": x["a"], "oggetto": x["oggetto"],
+                     "_vista": vista(x["casella"])}
                     for x in conn.execute(
                         "SELECT data, casella, a, oggetto FROM email_posta WHERE ruolo = 'inviata' AND "
                         "(instr(IFNULL(in_reply_to,''), ?) > 0 OR instr(IFNULL(riferimenti,''), ?) > 0) ORDER BY data",
@@ -1141,8 +1244,11 @@ def leggi(email_id: int) -> Optional[dict]:
     sc = _scartata(r, era_in_arrivo)
     if sc:
         out["scartata"] = sc
+    di = next((c["proprietario"] for c in cfg["caselle"] if c["id"] == r["casella"]), "")
+    if di:
+        out["personale_di"] = di
     out["altre_copie"] = copie
-    out["risposte_mandate"] = risposte
+    out["risposte_mandate"] = [{k: v for k, v in x.items() if k != "_vista"} for x in risposte if x["_vista"]]
     try:
         from app.services import email_scrittura_service as scr
         b = scr.bozze_per_mail("casella", [r["id"]]).get(r["id"])

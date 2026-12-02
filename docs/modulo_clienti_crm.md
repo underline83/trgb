@@ -773,6 +773,24 @@ Marco, 25-26/11/2026: «creiamo dei template di risposta alle mail (poi in futur
 | C-CL-RT07 | Q legge i template e li compila | connettore `risposte_template`, `risposta_da_template` | admin | 🆕 |
 | C-CL-PS01 | Persone della scheda (Marco 2026-11-26: «i parenti stretti nella stessa scheda»): elenco di chi prenota con lo stesso numero, aggiungi e togli; uno storico solo, sulla prenotazione c'è scritto chi ha chiamato | `PersoneScheda.jsx` in `ClientiScheda.jsx`, `clienti_riconosci_service.py`, tabella `clienti_persone` (mig 247); endpoint sotto `/prenotazioni/clienti/{id}/persone` | sala, capo_sala, admin | 🆕 2026-11-26 |
 
+## 19.3 Caselle di posta personali (2026-12-02, Clienti 3.55)
+
+Marco, 2/12/2026: «una casella di posta personale… legata al mio utente; in teoria potrebbe essere attivata su ogni utente. Tutte queste mail verranno monitorate da Q». Il motore è del mattone M.D (`email_caselle_service`, vedi [architettura_mattoni.md](architettura_mattoni.md)); qui la parte che si vede in Clienti › Posta.
+
+- Una casella con **proprietario** è aziendale ma della persona: in Posta la vedono **lui, il superadmin e Q**. Le altre restano «del locale» (chi ha Clienti › Posta).
+- **«La legge anche Q»** per casella (acceso se manca): lo decide l'amministratore in Impostazioni › Email, il proprietario lo legge in «La mia casella».
+- Chi può collegare la propria: i ruoli di Clienti › «Posta · casella personale» (`clienti/posta_mia`) nella matrice Moduli; nasce per admin. Chi ha solo questo vede in Posta solo la sua casella.
+- Niente tabelle nuove: `proprietario` e `q` stanno in `email_caselle.json` (cartella dati del locale).
+
+| Codice | Cosa fa | Dove | Chi | Docs |
+|---|---|---|---|---|
+| C-CL-PP01 | Collegare la propria casella («✉️ La mia casella»): indirizzo, server, password cifrata, prova, spegni | `GET/POST /email/mie/`, `MiaCasella.jsx` | chi ha Clienti › Posta · casella personale | 🆕 |
+| C-CL-PP02 | Vedere e lavorare solo le caselle consentite (elenco, lettura, bozze, invio, cestino, prova, leggi adesso) | `email_router.py:_vede`, `email_caselle_service.py:consentite`, `email_scrittura_service.py:verifica_accesso` | chi ha Posta o la casella personale | 🆕 |
+| C-CL-PP03 | Dare una casella a un utente o renderla del locale; accendere/spegnere «La legge anche Q» | `POST /email/caselle/` (`proprietario`, `q`), `ImpostazioniSistema.jsx:CaselleLette` | admin (le personali degli altri: superadmin) | 🆕 |
+| C-CL-PP04 | Q legge e prepara bozze anche sulle caselle personali, marcate `personale_di` | `connettore/server.py` 1.27 (`posta_elenco`, `posta_leggi`, `posta_bozza`…) | Q, admin dal connettore (solo la propria) | 🆕 |
+
+Punti aperti: mai provato dal vivo (2/12); un utente senza Clienti › Posta non può usare «Rispondi con un template» (rotte del modulo clienti, ruoli loro); la voce «Posta» del menu in alto segue ancora solo `clienti/posta`; pagina unica di Q con tutti gli interruttori → roadmap MQ.1.
+
 ## 19.2 Punti aperti
 
 1. **Link di prenotazione**: da scrivere (Marco non ha ancora detto quale: TheFork, pagina del sito, pagina TRGB). Finché è vuoto il blocco esce vuoto con l'avviso.
