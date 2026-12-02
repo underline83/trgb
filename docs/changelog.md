@@ -3,6 +3,38 @@
 
 ---
 
+## 2026-12-02 — Clienti 3.56 / sistema 6.26 / connettore 1.28: tipi di casella, PEC a parte, «✓ Gestita» `[core]`
+Marco: marco@ e la PEC erano «fissate» senza essere collegate → «toglile, prevedi solo a sistema di connettere altre mail»; le caselle nuove sono comuni, personali o PEC, e la PEC «la terrei in qualche modo separata solo per la valenza legale»; «su trgb hai messo il sistema "da gestire", sulle altre non l'hai previsto». Piano approvato: «procedi con tutto il piano» (PEC solo admin compresa).
+
+### Aggiunto
+- **Tre tipi alla creazione** (Impostazioni › Email, «Che casella è»): Comune, Personale (con «Di chi è»), PEC. La PEC ora è una scelta (`pec` nel file delle caselle); se manca resta riconosciuta dall'indirizzo o dal server, come prima.
+- **PEC a parte**: in Clienti › Posta ha un pulsante suo (⚖️) dopo un separatore e non entra in «Tutte» (`GET /email/posta?senza_pec=true`). Sotto-modulo nuovo **Clienti › «Posta · PEC»** (`clienti/posta_pec`), per soli admin: chi ha la Posta ma non questa voce non vede le PEC (né elenco, né bozze, né «Prova»). Invio e cestino dalla PEC restano vietati, com'era.
+- **«Elimina»** su una casella che non ha mai letto una mail (`DELETE /email/caselle/{id}`, `mail_lette` nello stato). Una casella con posta in archivio non si elimina: si spegne.
+- **«✓ Gestita»** sulle mail delle altre caselle (`POST /email/posta/{id}/gestita`, tabella `email_posta_gestite`, **mig 262**): esce da «Da rispondere» e dal giro, senza toccare il server di posta; «Rimetti da rispondere» la annulla; resta scritto chi e quando. Vale per quella mail (casella + Message-ID): se il cliente riscrive, la mail nuova è da rispondere.
+- Connettore 1.28: `posta_segna_gestita` (solo dopo il sì di Marco per quella mail); `posta_elenco` porta `gestita`, `casella_pec` e il `tipo` di ogni casella; nelle istruzioni le PEC vanno in un blocco loro, in testa al giro.
+
+### Note
+- Sul server marco@tregobbi.it e tregobbi@pec.it risultavano caselle del locale accese e mai lette (visto da `posta_elenco` il 2/12): dopo il push si tolgono con «Elimina»; marco@ si ricollega da «La mia casella».
+- Provato: `tests/test_email_caselle.py` 27/27 (4 nuovi: tre tipi, PEC a parte, elimina solo le mai lette, gestita), `tests/test_email_scrittura.py` 23/23; le pagine compilano (parser). **Non provato**: rotte dal vivo, pagine nel browser, connettore.
+
+## 2026-12-02 — T.2b: frontend statico, file pronti per il passaggio `[core]`
+Marco: «io tenterei di farlo già oggi» (mercoledì, osteria chiusa). Prerequisito dell'app (Capacitor) e del widget prenotazioni dal 1/1/2027. Piano: [`piano_frontend_statico.md`](piano_frontend_statico.md).
+
+### Aggiunto
+- `deploy/sites/app.tregobbi.it/nginx.conf` (prima non era nel repo): nginx serve la build da `/var/www/trgb-app`; `assets/` in cache un anno, tutto il resto `no-cache`, un file che manca dà 404 e non la pagina.
+- `tools/deploy/frontend_pubblica.sh`: build (`vite build --mode vps`, cioè lo stesso `.env.vps` del dev server) e pubblicazione; se la build fallisce non tocca niente; i pezzi vecchi di `assets/` restano 14 giorni (regolabile da ambiente).
+- `tools/deploy/frontend_statico_attiva.sh` (una volta, con sudo: cartella, prima build, copia di sicurezza, nginx, hook, 9 controlli) e `frontend_statico_indietro.sh` (torna a Vite).
+
+### Cambiato
+- `deploy/sites/prenota.tregobbi.it/nginx.conf`: la pagina viene dagli stessi file statici; `/api` con `^~`; ora è la copia intera di quello installato (righe di Certbot comprese).
+- `tools/deploy/post-receive.new.sh` v2.1: dopo `npm install` chiama `frontend_pubblica.sh` se `/var/www/trgb-app` esiste; build fallita = deploy che prosegue col frontend di prima.
+
+### Note
+- **Niente di questo è attivo finché non si lancia `frontend_statico_attiva.sh` sul VPS.** Fino ad allora il push resta com'è e la regola «niente build prima del push» vale.
+- Letto dal VPS (2026-12-02): `app.tregobbi.it` inoltrava tutto a Vite su 5173; API su `trgb.tregobbi.it` (nessun `/api` su app); VPS 16 GB / 8 core / node 20; sudo senza password solo per i due restart.
+- Provato fuori dal repo: build pulita in 4,7 s (27 file, 6 MB); `frontend_pubblica.sh` su cartella di prova (pubblica; cartella mancante → esce senza toccare). Le config nginx NON sono provate (qui nginx non c'è): le prova `nginx -t` dentro lo script, che rimette le vecchie se non passano.
+- Vite dev resta acceso di riserva; Fase 4 (spegnerlo, togliere il cerotto HMR, aggiornare `deploy.md` e `installazione_nuovo_server.md`) dopo 24-48 ore.
+
 ## 2026-12-02 — Clienti 3.55 / sistema 6.25 / connettore 1.27: caselle di posta personali `[core]`
 Marco: «aggiungi una casella di posta personale al sistema trgb in modo che possa aggiungere marco@tregobbi.it ma che sia legata al mio utente; in teoria potrebbe essere attivata su ogni utente. Tutte queste mail verranno monitorate da Q… va anche nel connettore». Decisioni sue del 2/12: la vedono il proprietario, il superadmin e Q; ogni utente collega la propria; sono caselle aziendali legate alla persona, con un interruttore per casella su cosa legge l'AI.
 

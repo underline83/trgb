@@ -789,6 +789,16 @@ Marco, 2/12/2026: «una casella di posta personale… legata al mio utente; in t
 | C-CL-PP03 | Dare una casella a un utente o renderla del locale; accendere/spegnere «La legge anche Q» | `POST /email/caselle/` (`proprietario`, `q`), `ImpostazioniSistema.jsx:CaselleLette` | admin (le personali degli altri: superadmin) | 🆕 |
 | C-CL-PP04 | Q legge e prepara bozze anche sulle caselle personali, marcate `personale_di` | `connettore/server.py` 1.27 (`posta_elenco`, `posta_leggi`, `posta_bozza`…) | Q, admin dal connettore (solo la propria) | 🆕 |
 
+**Tipi, PEC, gestita (2026-12-02 sera, Clienti 3.56, mig 262).** Alla creazione la casella è **comune**, **personale** o **PEC**. La PEC si legge come le altre ma sta a parte: pulsante suo in Posta, fuori da «Tutte», visibile solo a chi ha Clienti › «Posta · PEC» (`clienti/posta_pec`, admin); da TRGB non parte e non si cestina. Una casella mai letta si può eliminare; le altre si spengono. «✓ Gestita» vale anche per le mail delle altre caselle (prima solo trgb@ e WhatsApp): solo in TRGB, per casella + Message-ID, annullabile.
+
+| Codice | Cosa fa | Dove | Chi | Docs |
+|---|---|---|---|---|
+| C-CL-PP05 | Scegliere il tipo di casella (comune, personale, PEC) | `POST /email/caselle/` (`tipo`), `email_caselle_service.py:salva_casella/tipo_di`, `ImpostazioniSistema.jsx:CaselleLette` | admin | 🆕 |
+| C-CL-PP06 | PEC a parte: pulsante suo, fuori da «Tutte», permesso suo | `GET /email/posta?senza_pec=`, `consentite(pec=)`, `ClientiPosta.jsx` | chi ha Clienti › Posta · PEC | 🆕 |
+| C-CL-PP07 | Eliminare una casella mai letta | `DELETE /email/caselle/{id}`, `elimina_casella` | admin | 🆕 |
+| C-CL-PP08 | «✓ Gestita» / «Rimetti da rispondere» su una mail di una casella | `POST /email/posta/{id}/gestita`, `segna_gestita`, `ClientiPosta.jsx:MailCasella` | chi vede la casella | 🆕 |
+| C-CL-PP09 | Q segna gestita una mail, dopo il sì di Marco | `connettore/server.py:posta_segna_gestita` | Q, admin dal connettore | 🆕 |
+
 Punti aperti: mai provato dal vivo (2/12); un utente senza Clienti › Posta non può usare «Rispondi con un template» (rotte del modulo clienti, ruoli loro); la voce «Posta» del menu in alto segue ancora solo `clienti/posta`; pagina unica di Q con tutti gli interruttori → roadmap MQ.1.
 
 ## 19.2 Punti aperti

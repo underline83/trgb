@@ -204,6 +204,9 @@ DEFAULT_MODULES = [
             # Casella personale (2026-12-02, Marco): chi può collegare e leggere in TRGB la PROPRIA
             # casella aziendale (marco@…). Nasce per admin; si allarga agli altri ruoli da qui.
             {"key": "posta_mia",    "label": "Posta · casella personale", "roles": ["superadmin", "admin"]},
+            # PEC (2026-12-02, Marco): stessa pagina Posta ma tenuta a parte per il valore legale.
+            # Chi ha la Posta NON vede le PEC se non ha anche questa voce: nasce per soli admin.
+            {"key": "posta_pec",    "label": "Posta · PEC",  "roles": ["superadmin", "admin"]},
             {"key": "whatsapp",     "label": "WhatsApp",     "roles": ["superadmin", "admin", "capo_sala"]},
             # Scrivere ai clienti dalla pagina WhatsApp (via YCloud, entro 24 ore): voce a parte,
             # così si può dare la lettura a uno e la scrittura a un altro (Marco, 24/11).
@@ -248,7 +251,7 @@ MODULI_DA_AGGIUNGERE = ("pratiche", "comande")
 # Stessa cosa per i sotto-moduli nati dopo (modulo, sub). Va aggiunto anche al
 # runtime: una sub che manca fa ricadere canAccessSub sui ruoli del MODULO
 # (per dipendenti: anche sala, chef, sommelier...) e la protezione salta.
-SUB_DA_AGGIUNGERE = (("dipendenti", "candidati"), ("clienti", "posta"), ("clienti", "posta_mia"), ("clienti", "whatsapp"),
+SUB_DA_AGGIUNGERE = (("dipendenti", "candidati"), ("clienti", "posta"), ("clienti", "posta_mia"), ("clienti", "posta_pec"), ("clienti", "whatsapp"),
                      ("clienti", "whatsapp_scrivere"), ("ricette", "produzioni"))
 
 

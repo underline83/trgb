@@ -1,4 +1,5 @@
-// @version: v1.7 — tab Email: caselle personali — «Di chi è» (utente) e «La legge anche Q» su ogni casella (2026-12-02)
+// @version: v1.8 — tab Email: tre tipi di casella alla creazione (comune, personale, PEC), «Elimina» per le caselle mai lette (2026-12-02)
+// v1.7 — tab Email: caselle personali — «Di chi è» (utente) e «La legge anche Q» su ogni casella (2026-12-02)
 // v1.6 — tab Email: un riquadro solo «📥 Caselle lette dal gestionale» (trgb@ in testa + le altre), via il riquadro «Posta in arrivo» a parte (2026-11-19)
 // v1.5 — tab Email: «📬 Altre caselle del locale» (info@, prenotazioni@, PEC… in sola lettura: server, password cifrata, cartelle, prova, stato per casella) (2026-11-19)
 // v1.4 — tab Email: «📥 Posta in arrivo» (lettura IMAP in sola lettura, stato del job, Leggi adesso) (2026-11-13)
@@ -1145,7 +1146,28 @@ const CARTELLE_CASELLA = [
 
 function CaselleLette() {
   const VUOTA = { id: "", indirizzo: "", nome: "", imap_host: "", imap_port: "993", utente: "", attiva: true,
-                  ruoli: CARTELLE_CASELLA.map(([k]) => k) };
+                  tipo: "comune", proprietario: "", q: true, ruoli: CARTELLE_CASELLA.map(([k]) => k) };
+  const TIPI = [
+    ["comune", "Comune", "Del locale: la vede chi ha Clienti › Posta (info@, prenotazioni@…)."],
+    ["personale", "Personale", "Aziendale ma di una persona: in Posta la vedono lei e il superadmin."],
+    ["pec", "PEC", "Posta certificata: a parte in Posta, solo chi ha «Posta · PEC». Da TRGB non parte mai: solo bozza."],
+  ];
+  const [daEliminare, setDaEliminare] = useState(null);
+
+  const elimina = async (id) => {
+    setBusy(true);
+    try {
+      const r = await apiFetch(`${API_BASE}/email/caselle/${encodeURIComponent(id)}`, { method: "DELETE" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || `Errore ${r.status}`);
+      setDaEliminare(null);
+      carica();
+    } catch (e) {
+      setMsg((m) => ({ ...m, [id]: e.message }));
+    } finally {
+      setBusy(false);
+    }
+  };
   const [st, setSt] = useState(null);
   const [lt, setLt] = useState(null);           // lettura della casella del gestionale (/email/lettura/)
   const [form, setForm] = useState(null);       // null = nessun modulo aperto
@@ -1207,8 +1229,10 @@ function CaselleLette() {
       if (password) body.password = password;
       ["ha_password", "password_da", "mancanti", "ultimo_giro", "ultimo_esito", "ultimo_ok", "errori_di_fila",
        "ultimo_errore", "nota", "cartelle"].forEach((k) => delete body[k]);
-      body.proprietario = body.proprietario || "";
+      body.tipo = body.tipo || "comune";
+      body.proprietario = body.tipo === "personale" ? (body.proprietario || "") : "";
       body.q = body.q !== false;
+      delete body.pec; delete body.mail_lette;
       const r = await apiFetch(`${API_BASE}/email/caselle/`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
@@ -1339,9 +1363,11 @@ function CaselleLette() {
           <div key={c.id} className="bg-neutral-50 border border-neutral-200 rounded-xl p-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
               <strong className="text-neutral-800">{c.indirizzo}</strong>
-              {c.proprietario
-                ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-medium">👤 personale · {c.proprietario}</span>
-                : <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">del locale</span>}
+              {c.tipo === "pec"
+                ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-700 text-white font-medium">⚖️ PEC</span>
+                : c.proprietario
+                  ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 font-medium">👤 personale · {c.proprietario}</span>
+                  : <span className="text-[10px] px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 font-medium">comune</span>}
               {c.q === false && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-600 font-medium">Q non la legge</span>}
               <StatusBadge
                 tone={!c.attiva ? "neutral" : c.mancanti?.length || c.errori_di_fila > 0 ? "warning" : c.ultimo_ok ? "success" : "neutral"}
@@ -1375,6 +1401,16 @@ function CaselleLette() {
               <Btn size="sm" variant="secondary" onClick={() => apri(c)} disabled={busy}>Modifica</Btn>
               <Btn size="sm" variant="secondary" onClick={() => prova(c.id)} disabled={busy || c.mancanti?.length > 0}>Prova</Btn>
               <Btn size="sm" variant="secondary" onClick={() => leggiOra(c.id)} disabled={busy || c.mancanti?.length > 0}>Leggi adesso</Btn>
+              {c.mail_lette === 0 && (daEliminare === c.id ? (
+                <>
+                  <span className="text-xs text-neutral-600 ml-auto">Togliere {c.indirizzo} dall'elenco?</span>
+                  <Btn size="sm" variant="danger" onClick={() => elimina(c.id)} disabled={busy}>Sì, elimina</Btn>
+                  <Btn size="sm" variant="ghost" onClick={() => setDaEliminare(null)} disabled={busy}>No</Btn>
+                </>
+              ) : (
+                <Btn size="sm" variant="ghost" className="ml-auto" onClick={() => setDaEliminare(c.id)} disabled={busy}
+                  title="Non ha mai letto una mail: si può togliere dall'elenco">Elimina</Btn>
+              ))}
             </div>
           </div>
         ))}
@@ -1433,19 +1469,30 @@ function CaselleLette() {
             <p className="text-[11px] text-neutral-400 mt-1">I nomi delle cartelle li trova da solo (anche «Posta inviata», «Indesiderata», «Cestino»).</p>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-neutral-600 mb-1">Di chi è</label>
-            <select
-              value={form.proprietario || ""}
-              onChange={(e) => setForm((f) => ({ ...f, proprietario: e.target.value }))}
-              className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm bg-white min-h-[40px]"
-            >
-              <option value="">Del locale — la vede chi ha Clienti › Posta</option>
-              {(st.utenti || []).map((u) => <option key={u} value={u}>Personale di {u}</option>)}
-            </select>
-            <p className="text-[11px] text-neutral-400 mt-1">
-              Una casella personale è aziendale ma legata alla persona: in Posta la vedono solo lei e il superadmin.
-              Ognuno può anche collegare la propria da Clienti › Posta › «La mia casella».
-            </p>
+            <div className="text-xs font-semibold text-neutral-600 mb-1">Che casella è</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {TIPI.map(([k, nome, cosa]) => (
+                <label key={k} className={`flex items-start gap-2 p-3 rounded-lg border text-sm cursor-pointer min-h-[44px] ${(form.tipo || "comune") === k ? "border-brand-blue bg-blue-50" : "border-neutral-200 bg-white"}`}>
+                  <input type="radio" name="tipo-casella" className="mt-1" checked={(form.tipo || "comune") === k}
+                    onChange={() => setForm((f) => ({ ...f, tipo: k }))} />
+                  <span><strong className="block text-neutral-800">{nome}</strong><span className="text-[11px] text-neutral-500">{cosa}</span></span>
+                </label>
+              ))}
+            </div>
+            {form.tipo === "personale" && (
+              <div className="mt-2">
+                <label className="block text-xs font-semibold text-neutral-600 mb-1">Di chi è</label>
+                <select
+                  value={form.proprietario || ""}
+                  onChange={(e) => setForm((f) => ({ ...f, proprietario: e.target.value }))}
+                  className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm bg-white min-h-[40px]"
+                >
+                  <option value="">Scegli l'utente…</option>
+                  {(st.utenti || []).map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+                <p className="text-[11px] text-neutral-400 mt-1">Ognuno può anche collegare la propria da Clienti › Posta › «La mia casella».</p>
+              </div>
+            )}
           </div>
           <label className="flex items-center gap-2 text-sm min-h-[32px]">
             <input type="checkbox" checked={form.q !== false} onChange={(e) => setForm((f) => ({ ...f, q: e.target.checked }))} />

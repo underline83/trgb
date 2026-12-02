@@ -1,6 +1,8 @@
 # TRGB — Briefing sessione
 
-**Ultimo aggiornamento:** 2026-12-02 — **Da pushare: Clienti 3.55 / sistema 6.25 / connettore 1.27 — caselle di posta personali** `[core]` (nessuna migrazione). File: `email_caselle_service.py` 1.7, `email_scrittura_service.py` 1.3, `email_router.py` 1.7, `modules_router.py` (sub `clienti/posta_mia`), `connettore/server.py` 1.27, `MiaCasella.jsx` (nuovo), `ClientiPosta.jsx` 1.8, `ClientiNav.jsx`, `ProtectedRoute.jsx`, `App.jsx`, `ImpostazioniSistema.jsx`, `versions.jsx`, `VERSION`, test e documenti. In produzione: `bc5269e8`, sistema 6.24, migrazione più recente 261. **Dopo il push**: Ctrl+Shift+R → Clienti › Posta › «✉️ La mia casella» → marco@tregobbi.it, imaps.aruba.it, password → «Prova» → dopo qualche minuto il chip «👤 marco@»; entrare con un altro admin (o «Vedi come»): la casella non deve esserci; Impostazioni › Email: etichetta «👤 personale · …» e i due campi nuovi; riagganciare il connettore in claude.ai e chiedere a Q `posta_elenco casella=marco`. Mai provato dal vivo: rotte, pagine, connettore (solo i test dei service, 23/23 + 23/23).
+**Da pushare anche — T.2b frontend statico (2026-12-02 sera)** `[core]`: file pronti, NIENTE attivo finché Marco non lancia `ssh -t trgb 'bash /home/marco/trgb/trgb/tools/deploy/frontend_statico_attiva.sh'` DOPO il push (config nginx app/prenota in `deploy/sites/`, `tools/deploy/frontend_pubblica.sh`, hook v2.1, script attiva/indietro). Piano e stato in `docs/piano_frontend_statico.md`, dettaglio nel changelog. Dopo il passaggio: giro pagine da Mac/iPad/iPhone, poi Fase 4 a 24-48 ore.
+
+**Ultimo aggiornamento:** 2026-12-02 (sera) — **Da pushare: Clienti 3.56 / sistema 6.26 (mig 262) / connettore 1.28 — Posta: tre tipi di casella, PEC a parte, «Elimina», «✓ Gestita»** `[core]`. File: `email_caselle_service.py` 1.8, `email_router.py` 1.8, `email_db.py`, `migrations/262_email_posta_gestite.py`, `modules_router.py` (sub `clienti/posta_pec`), `connettore/server.py` 1.28, `ClientiPosta.jsx` 1.9, `ImpostazioniSistema.jsx`, `versions.jsx`, `VERSION`, test, documenti; in più le righe MQ.1–MQ.6 della roadmap (Q come modulo: strade e valutazione di B, in attesa del sì di Marco). In produzione: `19bc4f88` (Clienti 3.55, caselle personali), sistema 6.25, migrazione più recente 261. **Dopo il push**: Ctrl+Shift+R → Impostazioni › Email: su marco@ e tregobbi@pec.it (mai lette) «Elimina»; poi Clienti › Posta › «✉️ La mia casella» → marco@tregobbi.it (imaps.aruba.it, password, «Prova»); la PEC, quando serve, «+ Aggiungi casella» tipo PEC. In Posta: aprire una mail di info@ → «✓ Gestita» → sparisce da «Da rispondere», «Rimetti da rispondere» la riporta. Con un altro admin (o «Vedi come»): la casella personale non c'è; col capo sala: niente PEC. Riagganciare il connettore in claude.ai (strumento nuovo `posta_segna_gestita`). Mai provato dal vivo: né la 3.55 né la 3.56 (solo i test dei service).
 
 **Da verificare dopo i push del 28/11–1/12** (il dettaglio di ogni voce è in «INTESTAZIONE ARCHIVIATA — 2026-11-30» e nel changelog):
 - Statistiche 1.8 (pushata): Ctrl+Shift+R, Statistiche › Prodotti → sei settimane gio–mar; provare Menù, Pranzo, «Incasso €», «N prezzi» su «Secondo del giorno». A fine dicembre rifare il confronto .xls ↔ conti (Q #458).
@@ -138,6 +140,17 @@ Corrispettivi 4.11. Fine turno cena 19/10: Tavolo 08 marcato walk-in senza nome,
 - `riallinea_semaforo` (MOVIMENTI): righe a 0 senza lotti tolte se il totale > 0; `annulla_movimento` fa sempre assicura_giacenza. Testato su copia DB.
 - `set_semaforo`: regime CONTA + FINITO → togli_finito + spesa (`uscito: True`); undo entro 2 min annulla l'uscita. Testato su copia DB.
 - Pushato.
+
+
+## SESSIONE 2026-12-02 (sera) — Posta: tipi di casella, PEC a parte, «✓ Gestita» `[core]`
+
+Dopo il push della 3.55 (`19bc4f88`) Marco ha chiesto di sistemare la Posta. Decisioni sue: le caselle non collegate si tolgono; quando se ne aggiunge una è **comune, personale o PEC**; la PEC si gestisce allo stesso modo ma **sta a parte per il valore legale**; il «da gestire» di trgb@ va anche sulle altre. «Procedi con tutto il piano», PEC per soli admin compresa.
+
+- Perché le altre caselle non avevano «gestita»: erano nate in sola lettura con lo stato preso dal server di posta (letta, risposta, cancellata), per non avere due verità fra TRGB e Mail. Buco: una mail a cui non serve risposta scritta restava «da rispondere». Ora `email_posta_gestite` (mig 262), per casella + Message-ID, solo in TRGB.
+- Tipi: in `email_caselle.json` restano due campi veri (`proprietario`, `pec`); `tipo` è la scelta della pagina (`salva_casella` la traduce). `tipo_di()` lo restituisce.
+- PEC: `consentite(…, pec=…)` e `elenco(senza_pec=…)`; sub `clienti/posta_pec`. Dal connettore l'admin la vede (ha sempre la sub).
+- Elimina: `elimina_casella` rifiuta se c'è anche una sola mail o bozza in archivio.
+- Sul server marco@ e tregobbi@pec.it erano caselle del locale accese e mai lette: da eliminare dalla pagina dopo il push.
 
 
 ## SESSIONE 2026-12-02 — Caselle di posta personali `[core]`

@@ -1,4 +1,6 @@
-# @version: v1.7 — caselle PERSONALI (2026-12-02): GET/POST /email/mie/ (ognuno la propria, sub clienti/posta_mia), campi
+# @version: v1.8 — tre tipi di casella (comune, personale, PEC) su POST /email/caselle/ (campo tipo); PEC solo per chi ha
+#   Clienti › «Posta · PEC»; DELETE /email/caselle/{id} (solo mai lette); POST /email/posta/{id}/gestita (2026-12-02)
+# v1.7 — caselle PERSONALI (2026-12-02): GET/POST /email/mie/ (ognuno la propria, sub clienti/posta_mia), campi
 #   proprietario e q su POST /email/caselle/; posta, bozze, cestino, prova e giro filtrati su ciò che l'utente può vedere
 # v1.6 — posta letta e lavorata da chi ha Clienti › Posta nella matrice Moduli (admin + capo sala); configurazione caselle solo admin (2026-11-24)
 # v1.5 — POST /email/posta/{id}/cestina: «🗑 Cestina» dalla pagina Posta (2026-11-21)
@@ -67,6 +69,14 @@ CASELLE PERSONALI (v1.7, 2026-12-02) — Marco: «una casella personale legata a
 Una casella con `proprietario` la vedono lui, il superadmin e Q. Chi vede cosa lo decide
 email_caselle_service.consentite(): TUTTE le rotte di posta/bozze/cestino passano da _vede().
 Chi ha solo Clienti › «Posta · casella personale» entra nella pagina Posta e vede la sua.
+
+TIPI, PEC, GESTITA (v1.8, 2026-12-02) — Marco: comuni, personali, PEC a parte; «da gestire» anche sulle altre
+---------------------------------------------------------------------------------------------------------
+  POST   /email/caselle/              campo `tipo`: comune | personale (+ proprietario) | pec
+  DELETE /email/caselle/{id}          elimina una casella MAI letta (0 mail in archivio); le altre si spengono
+  GET    /email/posta?senza_pec=true  «Tutte» senza le PEC (la pagina le tiene su un pulsante loro)
+  POST   /email/posta/{id}/gestita    {"gestita": true|false} — fuori da «da rispondere», niente sul server di posta
+Le PEC del locale le vede solo chi ha Clienti › «Posta · PEC» (matrice Moduli, nasce per admin).
 
 BOZZE E INVII (v1.4, 2026-11-20) — email_scrittura_service
 ---------------------------------------------------------
@@ -161,7 +171,8 @@ def _locale(user: Dict[str, Any]) -> bool:
 
 def _vede(user: Dict[str, Any]) -> set:
     """Gli id delle caselle che l'utente può vedere e lavorare (personali comprese)."""
-    return email_caselle_service.consentite(user, locali=_locale(user))
+    return email_caselle_service.consentite(user, locali=_locale(user),
+                                            pec=ha_sotto_modulo(user, "clienti", "posta_pec"))
 
 
 def _http(e: Exception) -> HTTPException:
@@ -304,6 +315,7 @@ class CasellaIn(BaseModel):
     attiva: Optional[bool] = None
     ruoli: Optional[List[str]] = None    # in_arrivo, inviata, spam, cestino
     cartelle: Optional[Dict[str, List[str]]] = None
+    tipo: Optional[str] = None           # comune | personale | pec (solo da /caselle/)
     proprietario: Optional[str] = None   # username: casella personale; "" = del locale (solo da /caselle/)
     q: Optional[bool] = None             # la legge anche l'AI dal connettore (solo da /caselle/)
 
@@ -366,6 +378,18 @@ def casella_salva_ep(payload: CasellaIn, user: Dict[str, Any] = Depends(_ADMIN_P
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.delete("/caselle/{casella_id}")
+def casella_elimina_ep(casella_id: str, user: Dict[str, Any] = Depends(_ADMIN_POSTA)):
+    """Elimina una casella mai letta (collegata per sbaglio o mai configurata). Una casella con
+    posta in archivio non si elimina: 400, si spegne."""
+    if casella_id not in _vede(user):
+        raise HTTPException(status_code=404, detail="Casella non trovata")
+    try:
+        return email_caselle_service.elimina_casella(casella_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/caselle/giro")
 def caselle_giro_ep(casella: Optional[str] = Query(None, max_length=200),
                     user: Dict[str, Any] = Depends(_posta_o_mia)):
@@ -396,6 +420,7 @@ def posta_elenco_ep(
     solo_da_rispondere: bool = Query(False),
     anche_massive: bool = Query(True),
     anche_trgb: bool = Query(True),
+    senza_pec: bool = Query(False, description="true = senza le caselle PEC («Tutte» della pagina)"),
     limite: int = Query(100, ge=1, le=500),
     user: Dict[str, Any] = Depends(_posta_o_mia),
 ):
@@ -403,7 +428,7 @@ def posta_elenco_ep(
         return email_caselle_service.elenco(
             dal=dal, giorni=giorni, casella=casella, dove=[x.strip() for x in dove.split(",")] if dove else None,
             q=q, solo_da_rispondere=solo_da_rispondere, anche_massive=anche_massive, anche_trgb=anche_trgb,
-            limite=limite, solo=_vede(user), vede_trgb=_locale(user))
+            limite=limite, solo=_vede(user), vede_trgb=_locale(user), senza_pec=senza_pec)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -414,6 +439,18 @@ def posta_leggi_ep(email_id: int, user: Dict[str, Any] = Depends(_posta_o_mia)):
     if not m:
         raise HTTPException(status_code=404, detail="Mail non trovata")
     return m
+
+
+class GestitaIn(BaseModel):
+    gestita: bool = True
+
+
+@router.post("/posta/{email_id}/gestita")
+def posta_gestita_ep(email_id: int, payload: GestitaIn, user: Dict[str, Any] = Depends(_posta_o_mia)):
+    """«✓ Gestita»: la mail esce da «da rispondere» e dal giro. Non tocca il server di posta."""
+    if email_caselle_service.casella_di_mail(email_id) not in _vede(user):
+        raise HTTPException(status_code=404, detail="Mail non trovata")
+    return email_caselle_service.segna_gestita(email_id, payload.gestita, user["username"])
 
 
 @router.post("/posta/{email_id}/cestina")

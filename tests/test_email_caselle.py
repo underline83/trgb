@@ -625,5 +625,71 @@ class TestPersonali(Base):
         self.assertIn("marco-tregobbi-it", C.consentite(self.PAOLO))
 
 
+class TestTipiPecGestita(Base):
+    """2/12/2026: tre tipi alla creazione, PEC a parte, elimina le mai lette, «✓ Gestita»."""
+    casella = TestGiro.casella
+    CAPO = {"username": "sara", "role": "capo_sala"}
+
+    def test_tre_tipi(self):
+        c = C.salva_casella({"indirizzo": "legale@studio.it", "imap_host": "imap.studio.it", "password": "x", "tipo": "pec"})
+        self.assertEqual((c["tipo"], c["pec"], c["puo_inviare"]), ("pec", True, False))     # PEC scelta, non indovinata
+        c = C.salva_casella({"indirizzo": "marco@tregobbi.it", "imap_host": "imaps.aruba.it", "password": "m",
+                             "tipo": "personale", "proprietario": "marco"})
+        self.assertEqual((c["tipo"], c["proprietario"]), ("personale", "marco"))
+        with self.assertRaises(ValueError):
+            C.salva_casella({"indirizzo": "x@tregobbi.it", "imap_host": "h", "tipo": "personale"})
+        with self.assertRaises(ValueError):
+            C.salva_casella({"indirizzo": "y@tregobbi.it", "imap_host": "h", "tipo": "boh"})
+        c = C.salva_casella({"id": "marco-tregobbi-it", "tipo": "comune"})                  # torna del locale
+        self.assertEqual((c["tipo"], c["proprietario"]), ("comune", ""))
+        self.assertEqual(C.salva_casella({"indirizzo": "tregobbi@pec.it", "imap_host": "imaps.pec.aruba.it"})["tipo"], "pec")
+        self.assertEqual(C.stato()["caselle"][0]["tipo"], "comune")                         # info@, com'era
+
+    def test_pec_a_parte(self):
+        C.salva_casella({"indirizzo": "tregobbi@pec.it", "imap_host": "imaps.pec.aruba.it", "password": "p"})
+        self.assertEqual(C.consentite(self.CAPO, pec=False), {"info-tregobbi-it"})
+        self.assertEqual(C.consentite(self.CAPO), {"info-tregobbi-it", "tregobbi-pec-it"})
+        pec = CasellaFinta({"INBOX": {"uv": 5, "msg": {
+            1: (mail("<atto@ader.it>", "ADER <protocollo@ader.it>", "Atto di intimazione"), set())}}})
+        info = self.casella()
+        C.esegui_giro(apri=lambda c, pw: info(c, pw) if c["id"] == "info-tregobbi-it" else pec(c, pw))
+        tutte = {m["oggetto"] for m in C.elenco(anche_trgb=False)["mail"]}
+        self.assertIn("Atto di intimazione", tutte)
+        senza = C.elenco(anche_trgb=False, senza_pec=True)
+        self.assertNotIn("Atto di intimazione", {m["oggetto"] for m in senza["mail"]})
+        self.assertIn("Cena per 12 sabato", {m["oggetto"] for m in senza["mail"]})
+        sola = C.elenco(anche_trgb=False, casella="tregobbi@pec.it", senza_pec=True)["mail"]
+        self.assertEqual([(m["oggetto"], m.get("casella_pec")) for m in sola], [("Atto di intimazione", True)])
+
+    def test_elimina_solo_mai_lette(self):
+        C.salva_casella({"indirizzo": "marco@tregobbi.it", "imap_host": "imaps.aruba.it"})
+        self.assertEqual({c["indirizzo"]: c["mail_lette"] for c in C.stato()["caselle"]},
+                         {"info@tregobbi.it": 0, "marco@tregobbi.it": 0})
+        C.esegui_giro(apri=self.casella())
+        with self.assertRaises(ValueError):                                 # info@ ha posta: si spegne, non si elimina
+            C.elimina_casella("info-tregobbi-it")
+        self.assertEqual(C.elimina_casella("marco-tregobbi-it"), {"eliminata": "marco-tregobbi-it"})
+        self.assertEqual([c["id"] for c in C.config()["caselle"]], ["info-tregobbi-it"])
+        with self.assertRaises(ValueError):
+            C.elimina_casella("marco-tregobbi-it")
+
+    def test_gestita(self):
+        C.esegui_giro(apri=self.casella())
+        m = next(x for x in C.elenco(anche_trgb=False)["mail"] if x["oggetto"] == "Cena per 12 sabato")
+        self.assertNotIn("gestita", m)
+        r = C.segna_gestita(m["id"], True, "marco")
+        self.assertEqual(r["gestita"]["da"], "marco")
+        da = {x["oggetto"] for x in C.elenco(solo_da_rispondere=True, anche_trgb=False)["mail"]}
+        self.assertNotIn("Cena per 12 sabato", da)
+        self.assertIn("Comunione 40 persone", da)
+        tutte = next(x for x in C.elenco(anche_trgb=False)["mail"] if x["oggetto"] == "Cena per 12 sabato")
+        self.assertEqual(tutte["gestita"]["da"], "marco")
+        self.assertEqual(C.leggi(m["id"])["gestita"]["da"], "marco")
+        # resta gestita anche se Marco la sposta nel cestino (stessa casella, stesso Message-ID)
+        self.assertIsNone(C.segna_gestita(m["id"], False, "marco")["gestita"])
+        self.assertIn("Cena per 12 sabato", {x["oggetto"] for x in C.elenco(solo_da_rispondere=True, anche_trgb=False)["mail"]})
+        self.assertIsNone(C.segna_gestita(999999, True, "marco"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

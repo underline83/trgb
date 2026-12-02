@@ -3,6 +3,12 @@
 > Scritto il 2026-12-02. Stato: **DA FARE**, primo della fila (Marco, 2026-12-02).
 > Sostituisce i passi sparsi in `analisi_hardening_vps.md §3.A`. Niente di questo è ancora stato eseguito.
 
+## Stato al 2026-12-02 sera
+
+Marco ha anticipato a stasera (mercoledì, chiuso). Fatto: build di prova pulita (4,7 s), lettura del VPS (V1, V3, V4, V5 chiuse: API su `trgb.tregobbi.it`, 16 GB / 8 core, prenota inoltrava a Vite, carta vini non toccata), file pronti nel repo.
+**Cambi rispetto al piano qui sotto:** i file vanno in `/var/www/trgb-app` (non in `frontend/dist`); la build usa `--mode vps` (stesso `.env.vps` di prima); il giro delle pagine si fa sul gestionale vero dopo il passaggio, con Vite di riserva; i passi 6-10 li fa `tools/deploy/frontend_statico_attiva.sh`, il ritorno `frontend_statico_indietro.sh`.
+**Da fare:** push → script → giro pagine → Fase 4.
+
 ## Perché adesso
 
 1. **È il prerequisito dell'app** (Capacitor impacchetta una build, non un dev server). Il refactor monorepo R1–R8c è chiuso: questo è l'unico blocco tecnico rimasto prima di Capacitor.

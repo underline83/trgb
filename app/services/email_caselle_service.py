@@ -1,4 +1,7 @@
-# @version: v1.7 (2026-12-02) — caselle PERSONALI: `proprietario` (utente a cui è legata: la vedono lui, il superadmin e Q) e
+# @version: v1.8 (2026-12-02) — tre tipi di casella scelti alla creazione: comune, personale, PEC (`pec` esplicito, non più
+#   solo indovinato dall'indirizzo); la PEC a parte (consentite(pec=…), elenco(senza_pec=…)); elimina_casella per quelle
+#   mai lette; «✓ Gestita» (segna_gestita, tabella email_posta_gestite, mig 262): fuori da «da rispondere»
+# v1.7 (2026-12-02) — caselle PERSONALI: `proprietario` (utente a cui è legata: la vedono lui, il superadmin e Q) e
 #   `q` (la legge anche l'AI dal connettore); consentite() dice quali caselle vede chi; elenco/leggi/stato filtrano
 # v1.6 (2026-11-20) — «risposto» anche se una bozza di TRGB per quella mail risulta inviata (senza aspettare la copia
 #   nell'Inviata né gli header); a fine giro email_scrittura_service.ripulisci (bozze rimaste nelle Bozze, flag \Answered)
@@ -184,7 +187,9 @@ def config() -> dict:
         except (TypeError, ValueError):
             c["imap_port"] = 993
         c["utente"] = (c.get("utente") or c["indirizzo"]).strip()
-        c["pec"] = "pec" in (c.get("imap_host") or "").lower() or c["indirizzo"].endswith(("@pec.it", "@legalmail.it"))
+        # PEC: scelta esplicita dal 2/12/2026 (tipo «PEC» alla creazione); se manca, dall'indirizzo o dal server
+        c["pec"] = _bool(c["pec"]) if c.get("pec") is not None else (
+            "pec" in (c.get("imap_host") or "").lower() or c["indirizzo"].endswith(("@pec.it", "@legalmail.it")))
         c["smtp_host"] = (c.get("smtp_host") or re.sub(r"^imap", "smtp", (c.get("imap_host") or "").strip())).strip()
         try:
             c["smtp_port"] = int(c.get("smtp_port") or 465)
@@ -229,13 +234,20 @@ def _mancanti(c: dict, pw: Optional[str] = None) -> List[str]:
     return out
 
 
+def tipo_di(c: dict) -> str:
+    """comune | personale | pec — i tre tipi che Marco sceglie quando collega una casella."""
+    return "pec" if c["pec"] else ("personale" if c["proprietario"] else "comune")
+
+
 def consentite(user: Optional[dict], locali: bool = True, via_ai: bool = False,
-               cfg: Optional[dict] = None) -> set:
+               cfg: Optional[dict] = None, pec: bool = True) -> set:
     """Gli id delle caselle che `user` può vedere e lavorare.
     - superadmin (e Q, che lo è): tutte;
     - gli altri: le proprie (proprietario = il suo username) + quelle del locale se `locali`
       (= ha Clienti › Posta nella matrice Moduli: lo dice chi chiama);
-    - via_ai (connettore): solo quelle con «la legge l'AI» acceso."""
+    - via_ai (connettore): solo quelle con «la legge l'AI» acceso;
+    - pec=False: senza le PEC del locale (chi non ha Clienti › «Posta · PEC»: valore legale,
+      nascono per soli admin). Una PEC personale la vede comunque il suo proprietario."""
     cfg = cfg or config()
     nome = str((user or {}).get("username") or "").strip().lower()
     tutto = (user or {}).get("role") == "superadmin"
@@ -244,7 +256,7 @@ def consentite(user: Optional[dict], locali: bool = True, via_ai: bool = False,
         if via_ai and not c["q"]:
             continue
         di = c["proprietario"].lower()
-        if tutto or (di and di == nome) or (not di and locali):
+        if tutto or (di and di == nome) or (not di and locali and (pec or not c["pec"])):
             out.add(c["id"])
     return out
 
@@ -319,8 +331,18 @@ def salva_casella(dati: dict, di: Optional[str] = None) -> dict:
     dati = dict(dati or {})
     di = (di or "").strip() or None
     if di:
-        dati.pop("proprietario", None)
-        dati.pop("q", None)
+        for k in ("proprietario", "q", "tipo", "pec"):
+            dati.pop(k, None)
+    # tipo = comune | personale | pec: la scelta della pagina, tradotta nei due campi veri
+    tipo = dati.pop("tipo", None)
+    if tipo is not None:
+        if tipo not in ("comune", "personale", "pec"):
+            raise ValueError("Tipo di casella: comune, personale o PEC")
+        if tipo == "personale" and not str(dati.get("proprietario") or "").strip():
+            raise ValueError("Per una casella personale scegli di chi è")
+        dati["pec"] = tipo == "pec"
+        if tipo != "personale":
+            dati["proprietario"] = ""
     indirizzo = (dati.get("indirizzo") or "").strip().lower()
     cur = _load_file()
     caselle = [dict(c) for c in cur.get("caselle") or [] if isinstance(c, dict)]
@@ -345,6 +367,8 @@ def salva_casella(dati: dict, di: Optional[str] = None) -> dict:
         trovata["proprietario"] = str(dati["proprietario"]).strip()
     if dati.get("q") is not None:
         trovata["q"] = bool(dati["q"])
+    if dati.get("pec") is not None:
+        trovata["pec"] = bool(dati["pec"])
     for k in ("nome", "imap_host", "utente", "smtp_host", "nome_mittente"):
         if dati.get(k) is not None:
             trovata[k] = str(dati[k]).strip()
@@ -390,6 +414,81 @@ def salva_casella(dati: dict, di: Optional[str] = None) -> dict:
     cur["caselle"] = caselle
     _scrivi_file(cur)
     return casella_pubblica(next(c for c in config()["caselle"] if c["id"] == cid))
+
+
+def mail_lette(cid: str, conn=None) -> int:
+    """Quante mail di questa casella ha in archivio TRGB (0 = mai letta davvero)."""
+    chiudi = conn is None
+    conn = conn or get_email_conn()
+    try:
+        return conn.execute("SELECT COUNT(*) FROM email_posta WHERE casella = ?", (cid,)).fetchone()[0]
+    finally:
+        if chiudi:
+            conn.close()
+
+
+def elimina_casella(cid: str) -> dict:
+    """Toglie dall'elenco una casella MAI letta (nessuna mail in archivio, nessuna bozza):
+    una casella collegata per sbaglio o mai configurata. Una casella che ha già letto della
+    posta non si elimina: si spegne, e le mail restano."""
+    init_email_db()
+    cur = _load_file()
+    caselle = [dict(c) for c in cur.get("caselle") or [] if isinstance(c, dict)]
+    resto = [c for c in caselle if (c.get("id") or slug(c.get("indirizzo", ""))) != cid]
+    if len(resto) == len(caselle):
+        raise ValueError("Casella non trovata")
+    conn = get_email_conn()
+    try:
+        n = mail_lette(cid, conn)
+        bozze = conn.execute("SELECT COUNT(*) FROM email_bozze WHERE casella = ?", (cid,)).fetchone()[0]
+        if n or bozze:
+            raise ValueError(f"Questa casella ha già {n} mail in archivio: non si elimina, si spegne («Leggila» tolto)")
+        conn.execute("DELETE FROM email_posta_cursore WHERE casella = ?", (cid,))
+        conn.execute("DELETE FROM email_posta_giri WHERE casella = ?", (cid,))
+        conn.commit()
+    finally:
+        conn.close()
+    cur["caselle"] = resto
+    _scrivi_file(cur)
+    return {"eliminata": cid}
+
+
+def segna_gestita(email_id: int, gestita: bool, da: str) -> Optional[dict]:
+    """«✓ Gestita» su una mail di una casella (Marco, 2/12/2026): esce da «da rispondere» e dal
+    giro senza toccare il server di posta (non serve risposta scritta: l'ha chiamato, gli ha
+    scritto su WhatsApp…). Vale per quella mail: una mail nuova dello stesso cliente è di nuovo
+    da rispondere. gestita=False la rimette com'era. None se la mail non c'è."""
+    init_email_db()
+    conn = get_email_conn()
+    try:
+        r = conn.execute("SELECT casella, message_id FROM email_posta WHERE id = ?", (int(email_id),)).fetchone()
+        if not r:
+            return None
+        if gestita:
+            conn.execute("INSERT OR REPLACE INTO email_posta_gestite (casella, message_id, da, at) VALUES (?,?,?,?)",
+                         (r["casella"], r["message_id"], da, adesso()))
+        else:
+            conn.execute("DELETE FROM email_posta_gestite WHERE casella = ? AND message_id = ?",
+                         (r["casella"], r["message_id"]))
+        conn.commit()
+        g = conn.execute("SELECT da, at FROM email_posta_gestite WHERE casella = ? AND message_id = ?",
+                         (r["casella"], r["message_id"])).fetchone()
+    finally:
+        conn.close()
+    return {"id": int(email_id), "gestita": {"da": g["da"], "at": g["at"]} if g else None}
+
+
+def _gestite(conn, chiavi: Iterable[tuple]) -> Dict[tuple, dict]:
+    """{(casella, message_id): {da, at}} per le mail segnate gestite."""
+    chiavi = set(chiavi)
+    if not chiavi:
+        return {}
+    out = {}
+    for cid in {k[0] for k in chiavi}:
+        for x in conn.execute("SELECT message_id, da, at FROM email_posta_gestite WHERE casella = ?", (cid,)):
+            if (cid, x["message_id"]) in chiavi:
+                out[(cid, x["message_id"])] = {"da": x["da"], "at": x["at"]}
+    return out
 
 
 # ═════════════════════════════ cartelle ═════════════════════════════
@@ -861,7 +960,7 @@ def aggiornamento(conn=None, cfg: Optional[dict] = None, solo: Optional[set] = N
                 cart = None
             out.append({
                 "casella": c["indirizzo"], "attiva": c["attiva"],
-                "personale_di": c["proprietario"] or None,
+                "personale_di": c["proprietario"] or None, "tipo": tipo_di(c),
                 "ultimo_giro": giri[0]["finito_at"] if giri else None,
                 "ultimo_esito": giri[0]["esito"] if giri else None,
                 "ultimo_ok": ok["finito_at"] if ok else None,
@@ -883,7 +982,7 @@ def casella_pubblica(c: dict) -> dict:
             "cartelle": c["cartelle"], "ha_password": bool(_password(c)),
             "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"], "puo_inviare": c["puo_inviare"],
             "pec": c["pec"], "nome_mittente": c["nome_mittente"],
-            "proprietario": c["proprietario"], "q": c["q"],
+            "proprietario": c["proprietario"], "q": c["q"], "tipo": tipo_di(c),
             "password_da": "gestionale" if pw_file else ("env" if _env_password(c["id"]) else None),
             "mancanti": _mancanti(c)}
 
@@ -901,7 +1000,8 @@ def stato(solo: Optional[set] = None) -> Dict[str, Any]:
             continue
         x = casella_pubblica(c)
         x.update({k: v for k, v in salute.get(c["indirizzo"], {}).items()
-                  if k not in ("casella", "attiva", "personale_di")})
+                  if k not in ("casella", "attiva", "personale_di", "tipo")})
+        x["mail_lette"] = mail_lette(c["id"])          # 0 = mai letta: si può eliminare
         caselle.append(x)
     return {**{k: cfg[k] for k in DEFAULT}, "caselle": caselle, "chiave_cifratura": email_service._fernet() is not None}
 
@@ -954,18 +1054,23 @@ def _valida_dal(dal: Optional[str]) -> Optional[str]:
 def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Optional[str] = None,
            dove: Optional[List[str]] = None, q: Optional[str] = None, solo_da_rispondere: bool = False,
            anche_massive: bool = True, anche_trgb: bool = True, limite: int = 100,
-           solo: Optional[set] = None, vede_trgb: bool = True) -> Dict[str, Any]:
+           solo: Optional[set] = None, vede_trgb: bool = True, senza_pec: bool = False) -> Dict[str, Any]:
     """Le mail di tutte le caselle, dalla più recente, una volta sola per casella (la copia
     ancora presente, prima in arrivo poi spam poi cestino). `dal` vale sulla data della
     mail e prende anche le mail ARRIVATE dopo `dal` con una data più vecchia (in_ritardo:
     es. una PEC scaricata tardi). Le massive stanno a parte, solo con l'intestazione.
     anche_trgb = in più la casella del gestionale (email_in: risposte ai preventivi).
     `solo` = id delle caselle che chi chiede può vedere (consentite(); None = tutte);
-    vede_trgb=False = chi chiede non ha la posta del locale: niente casella del gestionale."""
+    vede_trgb=False = chi chiede non ha la posta del locale: niente casella del gestionale.
+    senza_pec=True = senza le caselle PEC (la pagina le tiene a parte: «Tutte» non le mescola
+    alle richieste dei clienti); chiedendo una casella per nome la PEC esce comunque."""
     init_email_db()
     cfg = config()
     anche_trgb = anche_trgb and vede_trgb
     di_chi = {c["id"]: c["proprietario"] for c in cfg["caselle"] if c["proprietario"]}
+    sono_pec = {c["id"] for c in cfg["caselle"] if c["pec"]}
+    if senza_pec and not casella:
+        solo = {c["id"] for c in cfg["caselle"] if (solo is None or c["id"] in solo)} - sono_pec
     dal = _valida_dal(dal)
     dove = [d for d in (dove or ["in_arrivo", "spam", "cestino"]) if d in RUOLI] or ["in_arrivo", "spam", "cestino"]
     where, par = [f"ruolo IN ({','.join('?' * len(dove))})"], list(dove)
@@ -1015,6 +1120,7 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
                 scelte[k] = r
         tenute = sorted(scelte.values(), key=lambda r: (r["data"] or "", r["id"]), reverse=True)
         risp = _risposte(conn, [r["message_id"] for r in tenute if not r["massiva"]])
+        gestite = _gestite(conn, [(r["casella"], r["message_id"]) for r in tenute if not r["massiva"]])
         da_bozze = _risposte_da_bozze(conn, [r["id"] for r in tenute if not r["massiva"]])
         # dove altro è arrivata la stessa mail (altre caselle, casella del gestionale)
         mids = list({r["message_id"] for r in tenute})
@@ -1068,12 +1174,17 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
                     "in_ritardo": in_ritardo or None}))
             continue
         scartata = _scartata(r, (r["casella"], r["message_id"]) in passate)
-        if solo_da_rispondere and (risposto or scartata or r["pec_tipo"] in ("ricevuta", "anomalia")
+        gestita = gestite.get((r["casella"], r["message_id"]))
+        if solo_da_rispondere and (risposto or scartata or gestita or r["pec_tipo"] in ("ricevuta", "anomalia")
                                    or r["ruolo"] == "inviata"):
             continue
         riga = _riga(r, da_dove, anche, risposto, come, in_ritardo)
         if r["casella"] in di_chi:
             riga["personale_di"] = di_chi[r["casella"]]
+        if r["casella"] in sono_pec:
+            riga["casella_pec"] = True
+        if gestita:
+            riga["gestita"] = gestita
         if da_noi:
             riga["da_noi"] = True
         if scartata:
@@ -1228,6 +1339,7 @@ def leggi(email_id: int, solo: Optional[set] = None, vede_trgb: bool = True) -> 
                         "(instr(IFNULL(in_reply_to,''), ?) > 0 OR instr(IFNULL(riferimenti,''), ?) > 0) ORDER BY data",
                         (r["message_id"], r["message_id"]))]
         da_bozze = _risposte_da_bozze(conn, [r["id"]])
+        gestita = _gestite(conn, [(r["casella"], r["message_id"])]).get((r["casella"], r["message_id"]))
         inviata = None
         if risposte:
             inviata = {"data": risposte[0]["data"], "casella": next(
@@ -1247,6 +1359,10 @@ def leggi(email_id: int, solo: Optional[set] = None, vede_trgb: bool = True) -> 
     di = next((c["proprietario"] for c in cfg["caselle"] if c["id"] == r["casella"]), "")
     if di:
         out["personale_di"] = di
+    if any(c["id"] == r["casella"] and c["pec"] for c in cfg["caselle"]):
+        out["casella_pec"] = True
+    if gestita:
+        out["gestita"] = gestita
     out["altre_copie"] = copie
     out["risposte_mandate"] = [{k: v for k, v in x.items() if k != "_vista"} for x in risposte if x["_vista"]]
     try:

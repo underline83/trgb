@@ -260,6 +260,17 @@ def init_email_db(path=None) -> None:
                 message_id_inviata TEXT
             )
         """)
+        # 2026-12-02 (mig 262): «✓ Gestita» sulle mail delle altre caselle. Per casella + Message-ID,
+        # così resta anche se la mail cambia cartella. Non tocca il server di posta.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS email_posta_gestite (
+                casella     TEXT NOT NULL,
+                message_id  TEXT NOT NULL,
+                da          TEXT,
+                at          TEXT,
+                PRIMARY KEY (casella, message_id)
+            )
+        """)
         if "idx_email_bozze_rif" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}:
             conn.execute("CREATE INDEX idx_email_bozze_rif ON email_bozze(rif_fonte, rif_id, stato)")
         # 2026-11-20 (mig 240): da dove viene la data. Colonna libera (niente NOT NULL), solo se manca.

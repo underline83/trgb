@@ -1,4 +1,6 @@
-// @version: v1.8 (2026-12-02) — caselle personali: «✉️ La mia casella» (MiaCasella.jsx: ognuno collega la propria), chip
+// @version: v1.9 (2026-12-02) — PEC a parte: pulsanti PEC separati e «Tutte» senza le PEC (senza_pec); «✓ Gestita» sulle mail
+//   delle altre caselle (POST /email/posta/{id}/gestita): fuori da «Da rispondere», si annulla; chip «✓ gestita»
+// v1.8 (2026-12-02) — caselle personali: «✉️ La mia casella» (MiaCasella.jsx: ognuno collega la propria), chip
 //   «👤» per le personali, etichetta «personale» nell'elenco; chi ha solo la casella personale non vede trgb@
 // v1.7 (2026-11-26) — «Rispondi con un template»: scegli un template di risposta (mig 246), TRGB lo compila adesso
 //   (menù, prezzo, c'è posto/pieni, link), ritocchi il testo e lo salvi nelle Bozze della casella; in trgb@ riempie il «Rispondi»
@@ -62,7 +64,7 @@ function nomeCasella(c) {
   if (c && c.proprietario) return `👤 ${c.nome || `${c.indirizzo.split("@")[0]}@`}`;
   if (!c) return "";
   if (c.nome) return c.nome;
-  return c.indirizzo.includes("pec") ? `PEC ${c.indirizzo.split("@")[0]}@` : `${c.indirizzo.split("@")[0]}@`;
+  return (c.tipo === "pec" || c.pec) ? `PEC ${c.indirizzo.split("@")[0]}@` : `${c.indirizzo.split("@")[0]}@`;
 }
 
 function kb(n) {
@@ -134,6 +136,7 @@ export default function ClientiPosta() {
         if (periodo) p.set("giorni", periodo);
         if (casella !== "tutte") p.set("casella", casella);
         p.set("anche_trgb", casella === "tutte" ? "true" : "false");
+        if (casella === "tutte") p.set("senza_pec", "true");   // le PEC stanno sul loro pulsante
         p.set("dove", cartella);
         if (daRispondere) p.set("solo_da_rispondere", "true");
         if (qDeb) p.set("q", qDeb);
@@ -305,7 +308,9 @@ export default function ClientiPosta() {
   const agg = modoTrgb ? dati?.aggiornamento : dati?.trgb_aggiornamento;
   const massive = (!modoTrgb && dati?.massive) || [];
   const caselleKo = (!modoTrgb && dati?.caselle ? dati.caselle : []).filter((c) => c.attiva && c.errori_di_fila > 0);
-  const daRispondereN = !modoTrgb ? mail.filter((m) => !m.risposto && !m.scartata && m.stato_trgb !== "gestita").length : 0;
+  const daRispondereN = !modoTrgb ? mail.filter((m) => !m.risposto && !m.scartata && !m.gestita && m.stato_trgb !== "gestita").length : 0;
+  const caselleNormali = caselle.filter((c) => c.tipo !== "pec");
+  const casellePec = caselle.filter((c) => c.tipo === "pec");
   const etichetta = (indirizzo) => nomeCasella(caselle.find((c) => c.indirizzo === indirizzo)) || indirizzo;
   const apertaTrgb = aperta && !aperta._casella;
 
@@ -357,8 +362,15 @@ export default function ClientiPosta() {
           <div className="flex flex-wrap gap-1 mb-2">
             {chip(casella === "tutte", () => scegliCasella("tutte"), "📬 Tutte")}
             {accesso.vede_trgb && chip(modoTrgb, () => scegliCasella("trgb"), "📋 trgb@ (preventivi)")}
-            {caselle.map((c) => (
+            {caselleNormali.map((c) => (
               <span key={c.id}>{chip(casella === c.id, () => scegliCasella(c.id), nomeCasella(c))}</span>
+            ))}
+            {casellePec.length > 0 && <span className="self-center mx-1 h-5 border-l border-neutral-300" aria-hidden="true" />}
+            {casellePec.map((c) => (
+              <button key={c.id} type="button" onClick={() => scegliCasella(c.id)} title="Posta certificata: a parte, non entra in «Tutte»"
+                className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-medium border transition ${casella === c.id ? "bg-violet-700 text-white border-violet-700" : "bg-violet-50 text-violet-800 border-violet-200 hover:bg-violet-100"}`}>
+                ⚖️ {nomeCasella(c)}
+              </button>
             ))}
           </div>
 
@@ -701,7 +713,7 @@ function RigaCasella({ m, sel, onClick, etichetta }) {
       <button type="button" onClick={onClick}
         className={`w-full text-left px-4 py-3 min-h-[44px] transition ${sel ? "bg-teal-50" : "hover:bg-neutral-50"}`}>
         <div className="flex items-baseline gap-2">
-          {!m.risposto && !m.scartata && <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0 translate-y-[-1px]" title="Senza risposta" />}
+          {!m.risposto && !m.scartata && !m.gestita && <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0 translate-y-[-1px]" title="Senza risposta" />}
           <span className={`truncate text-sm ${nonLetta ? "font-semibold text-neutral-900" : "text-neutral-700"}`}>
             {m.mittente_nome || m.mittente || "(mittente sconosciuto)"}
           </span>
@@ -720,6 +732,7 @@ function RigaCasella({ m, sel, onClick, etichetta }) {
           {m.in_ritardo && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">arrivata in ritardo</span>}
           {m.risposto && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">↩️ risposto</span>}
           {m.scartata && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-600">🗑 {m.scartata}</span>}
+          {m.gestita && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">✓ gestita</span>}
           {m.bozza && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">📝 bozza di {m.bozza.creata_da || "Q"}</span>}
           {(m.anche_in || []).length > 0 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-500">anche in {m.anche_in.join(", ")}</span>}
         </div>
@@ -867,6 +880,23 @@ function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, toast })
       setConfCestino(false);
     }
   };
+  // «✓ Gestita»: non serve una risposta scritta. Solo in TRGB, in Mail la mail resta com'è.
+  const segnaGestita = async (gestita) => {
+    setLavoro(true);
+    try {
+      const r = await apiFetch(`${API_BASE}/email/posta/${m.id}/gestita`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ gestita }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || `Errore ${r.status}`);
+      toast(gestita ? "✓ Gestita: fuori da «Da rispondere»" : "Rimessa fra quelle da rispondere");
+      onAggiorna && onAggiorna();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      setLavoro(false);
+    }
+  };
   const azione = async (cosa) => {
     setLavoro(true);
     try {
@@ -891,8 +921,8 @@ function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, toast })
 
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-lg font-semibold text-neutral-900 break-words">{m.oggetto || "(senza oggetto)"}</h2>
-        <StatusBadge tone={m.risposto ? "success" : m.scartata ? "neutral" : "danger"} dot>
-          {m.risposto ? "Risposto" : m.scartata ? "Messa da parte" : "Senza risposta"}
+        <StatusBadge tone={m.risposto || m.gestita ? "success" : m.scartata ? "neutral" : "danger"} dot>
+          {m.risposto ? "Risposto" : m.gestita ? "Gestita" : m.scartata ? "Messa da parte" : "Senza risposta"}
         </StatusBadge>
       </div>
 
@@ -981,6 +1011,22 @@ function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, toast })
 
       {(m.altre_copie || []).length > 0 && (
         <p className="text-[11px] text-neutral-400">Stessa mail anche in: {m.altre_copie.map((c) => `${c.casella} (${c.dove})`).join(", ")}</p>
+      )}
+
+      {m.dove !== "inviata" && !(m.pec && m.pec.tipo !== "messaggio") && (
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-100">
+          {m.gestita ? (
+            <>
+              <span className="text-xs text-emerald-800">✓ Gestita da {m.gestita.da || "?"} il {fmtDataLunga(m.gestita.at)}</span>
+              <Btn variant="ghost" size="md" onClick={() => segnaGestita(false)} disabled={lavoro}>Rimetti da rispondere</Btn>
+            </>
+          ) : !m.risposto && (
+            <>
+              <Btn variant="chip" tone="emerald" size="md" onClick={() => segnaGestita(true)} loading={lavoro} disabled={lavoro}>✓ Gestita</Btn>
+              <span className="text-[11px] text-neutral-500">Non serve risposta scritta: esce da «Da rispondere» e dal giro. In Mail resta com'è.</span>
+            </>
+          )}
+        </div>
       )}
 
       {cestinabile && (

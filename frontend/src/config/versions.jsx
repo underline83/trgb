@@ -630,6 +630,10 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.56 (2026-12-02): Posta — tre tipi di casella scelti alla creazione (comune, personale, PEC); PEC a parte (pulsante suo,
+    //   fuori da «Tutte», solo chi ha la sub nuova clienti/posta_pec: nasce per admin); «Elimina» per le caselle mai lette;
+    //   «✓ Gestita» anche sulle mail delle altre caselle (mig 262 email_posta_gestite), come trgb@ e WhatsApp.
+    //   email_caselle_service 1.8, email_router 1.8, ClientiPosta 1.9, connettore 1.28 (posta_segna_gestita).
     // 3.55 (2026-12-02): caselle di posta PERSONALI (Marco 2/12): una casella legata a un utente (marco@…) la vedono in
     //   Posta lui e il superadmin, e la legge Q se «la legge l'AI» è acceso. «✉️ La mia casella» in Clienti › Posta
     //   (MiaCasella 1.0, GET/POST /email/mie/, sub nuova clienti/posta_mia: nasce per admin); in Impostazioni › Email
@@ -788,7 +792,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.55",
+    version: "3.56",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -1182,6 +1186,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.26 (2026-12-02): mig 262 — email_posta_gestite («✓ Gestita» sulle mail delle altre caselle); sotto-modulo nuovo clienti/posta_pec.
     // 6.25 (2026-12-02): sotto-modulo nuovo clienti/posta_mia («Posta · casella personale») — caselle di posta legate a un utente. Nessuna migrazione.
     // 6.24 (2026-11-30): mig 261 — clienti_prenotazioni.provenienza (da dove arriva chi prenota dal widget).
     // 6.23 (2026-11-29): mig 260 — clienti_impostazioni.rubrica_giorni_prenotazione (in rubrica anche chi ha una prenotazione).
@@ -1385,7 +1390,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.25",
+    version: "6.26",
     label: "Sistema",
     status: "stabile",
     color: "green",

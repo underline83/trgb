@@ -131,6 +131,8 @@ Anche `preventivo_leggi` porta ora `risposte_email` (in breve). Prove (2026-11-1
 
 **Caselle personali** (2026-12-02, server 1.27). Una casella può essere legata a un utente (`proprietario`) e ha l'interruttore «la legge anche Q» (`q`). Tutti gli strumenti `posta_*` delle caselle passano da `email_caselle_service.consentite(user, via_ai=True)`: Q (superadmin) vede tutte quelle con l'interruttore acceso, un admin non superadmin solo le caselle del locale e la propria. Le mail di una casella personale hanno `personale_di`, e «caselle» dice di chi è. Una mail o una bozza di una casella non consentita risulta «non trovata». Nelle istruzioni del server: tenerle distinte da quelle del locale nel giro, non riportarne il contenuto allo staff.
 
+**Tipi, PEC, gestita** (2026-12-02, server 1.28). `posta_elenco`: in «caselle» il `tipo` (comune, personale, pec), sulle mail `casella_pec` e `gestita` ({da, at}); `solo_da_rispondere` salta le gestite. Strumento nuovo `posta_segna_gestita(id, gestita=true)` → `email_caselle_service.segna_gestita`, admin, scrive solo in TRGB: solo dopo il sì di Marco per quella mail. Nelle istruzioni: le PEC in un blocco loro, in testa al giro.
+
 Prove (2026-11-19): 16 test in `tests/test_email_caselle.py`, gli strumenti registrati e chiamati su un MCPServer di prova, le rotte con TestClient, e un giro contro un server IMAP vero (Dovecot di prova). Non provato: le caselle Aruba vere.
 
 **Scrivere le mail** (2026-11-20, server 1.19, platform M.D). Decisione di Marco: di norma bozza nelle Bozze della casella (la manda lui da Mail), invio da TRGB solo dopo un suo «manda» esplicito per quella bozza; PEC solo bozza.

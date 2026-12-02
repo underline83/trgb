@@ -1,6 +1,10 @@
 #!/bin/bash
 # post-receive hook — deploy automatico TRGB
 #
+# v2.1 (2026-12-02) — T.2b: dopo npm install builda il frontend e lo pubblica in
+# /var/www/trgb-app (tools/deploy/frontend_pubblica.sh). Vite dev resta di riserva
+# finché non si chiude la Fase 4 di docs/piano_frontend_statico.md.
+#
 # v2.0 (2026-05-05) — FIX issue 0.1.1: il working dir resta a HEAD vecchio
 # perché `git --git-dir=BARE --work-tree=WD checkout -f main` aggiorna i FILE
 # ma NON `.git/HEAD` del working dir (che è un repo standalone con .git/
@@ -80,6 +84,17 @@ if [[ "$NEEDS_NPM" == "true" ]]; then
   cd "$WORKING_DIR"
 else
   echo "▶ npm install — nessuna modifica, salto."
+fi
+
+# ── Build frontend statico (v2.1, T.2b 2026-12-02) ──────────────────────────
+# Solo se la cartella servita da nginx esiste (cioè dopo frontend_statico_attiva.sh).
+# Se la build fallisce il deploy NON si ferma: resta online il frontend di prima
+# e il backend si riavvia comunque.
+FRONTEND_WWW="${TRGB_FRONTEND_WWW:-/var/www/trgb-app}"
+if [[ -d "$FRONTEND_WWW" ]]; then
+  bash "$WORKING_DIR/tools/deploy/frontend_pubblica.sh" || echo "⚠️  FRONTEND NON AGGIORNATO (build fallita): online resta la versione di prima."
+else
+  echo "▶ Build frontend — $FRONTEND_WWW non c'è, salto."
 fi
 
 # ── Restart servizi ─────────────────────────────────────────────────────────
