@@ -37,6 +37,13 @@ if [[ ! -s dist/index.html || -z "$(ls -A dist/assets 2>/dev/null)" ]]; then
   exit 1
 fi
 
+# Controllo della build: una build che «riesce» può dare comunque pagina bianca
+# (2/12/2026, import circolare fra i chunk delle librerie). Se non passa, non pubblico.
+if ! node "$WORKING_DIR/tools/deploy/frontend_controlla_build.mjs" dist; then
+  echo "❌ Build NON pubblicata: resta online la versione di prima."
+  exit 1
+fi
+
 # 1) prima i pezzi nuovi (nomi nuovi: non toccano quelli in uso)
 mkdir -p "$WWW/assets"
 cp -a dist/assets/. "$WWW/assets/"

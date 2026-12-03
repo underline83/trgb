@@ -98,14 +98,13 @@ export default defineConfig(({ mode }) => ({
           if (id.includes("node_modules")) {
             if (id.includes("recharts") || id.includes("d3-")) return "vendor-charts";
             if (id.includes("xlsx") || id.includes("exceljs")) return "vendor-xlsx";
-            if (id.includes("react-router")) return "vendor-router";
-            if (
-              id.includes("react-dom") ||
-              id.includes("scheduler") ||
-              /node_modules\/react\//.test(id)
-            ) {
-              return "vendor-react";
-            }
+            // 2026-12-03 — React, react-dom e react-router stanno nel chunk «vendor»
+            // insieme alle altre librerie. Prima erano in «vendor-react» e
+            // «vendor-router»: «vendor» importava React da «vendor-react» e
+            // «vendor-react» importava da «vendor» (import circolare fra chunk) →
+            // nella build «Cannot read properties of undefined (reading 'useState')»
+            // e pagina bianca. Col dev server non si vedeva perché lì i chunk non
+            // esistono. NON separare di nuovo React dal resto delle librerie.
             return "vendor";
           }
 

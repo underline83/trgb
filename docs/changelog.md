@@ -3,6 +3,20 @@
 
 ---
 
+## 2026-12-03 — T.2b: la build statica dava pagina bianca, corretta `[core]`
+Dalle 20:32 del 2/12 (passaggio al frontend statico) `app.tregobbi.it` e `prenota.tregobbi.it` davano **pagina bianca**: Marco se n'è accorto all'1:18 («non vedo la pagina di login»). Ha scelto di non tornare a Vite: «correggi e riuppiamo».
+
+### Corretto
+- `frontend/vite.config.js` — `manualChunks`: React, react-dom e react-router ora stanno nel chunk `vendor` con le altre librerie. Prima `vendor` importava React da `vendor-react` e `vendor-react` importava da `vendor` (import circolare fra chunk): il primo a partire trovava l'altro vuoto → `Cannot read properties of undefined (reading 'useState')`. Col dev server non si vedeva, lì i chunk non esistono.
+
+### Aggiunto
+- `tools/deploy/frontend_controlla_build.mjs` (solo node, nessuna dipendenza): ferma la pubblicazione se fra i chunk c'è un import circolare che passa da un `vendor*`. Lo chiama `frontend_pubblica.sh` dopo la build: se non passa, online resta la versione di prima.
+
+### Note
+- **Errore di metodo (Claude):** avevo verificato che la build *compilasse*, non che *partisse*, e avevo spostato il giro delle pagine a dopo il passaggio. I 9 controlli dello script guardavano le risposte del server (200, file presenti), non se l'app si disegna. Una build va fatta partire prima di metterla online.
+- Provato fuori dal repo caricando la build in un DOM finto (jsdom): la build online riproduce l'errore; quella corretta disegna la scelta del profilo su `/login` e la pagina di `prenota.`, tutti i 22 chunk si caricano senza errori. Restano due giri fra chunk dell'app (`module-cucina ↔ module-ricette`, `module-clienti ↔ module-prenotazioni`) che non danno errore.
+- Da fare ancora: giro delle pagine vero da Mac, iPad e iPhone; aggiungere ai controlli di `frontend_statico_attiva.sh`/post-deploy una prova che l'app parta davvero.
+
 ## 2026-12-02 — Clienti 3.56 / sistema 6.26 / connettore 1.28: tipi di casella, PEC a parte, «✓ Gestita» `[core]`
 Marco: marco@ e la PEC erano «fissate» senza essere collegate → «toglile, prevedi solo a sistema di connettere altre mail»; le caselle nuove sono comuni, personali o PEC, e la PEC «la terrei in qualche modo separata solo per la valenza legale»; «su trgb hai messo il sistema "da gestire", sulle altre non l'hai previsto». Piano approvato: «procedi con tutto il piano» (PEC solo admin compresa).
 
