@@ -3,6 +3,18 @@
 
 ---
 
+## 2026-12-03 — Clienti 3.59: stato anche sulle mail automatiche `[core]`
+Trovato portando l'arretrato delle caselle negli stati (42 scambi scritti via API il 3/12 sera): 11 erano su mail «automatiche» (avviso SEND dell'INPS, bolletta A2A, ricevute PagoPA, fatture Adobe/Parallels/Allegrini, Mailchimp, Revolut, Sector Alarm, richieste di gruppo TheFork). Lo stato si salvava, ma l'elenco le lasciava fra le «notifiche automatiche», senza stato: né la pagina né `da_riguardare` (il giro) le vedevano.
+
+### Corretto
+- `elenco()` (`email_caselle_service.py` 1.11): una mail massiva o marcata spam il cui scambio ha uno stato messo a mano sta fra le mail vere, con `automatica: true`, e passa dai filtri `stato`, `da_riguardare`, `raggruppa`. Si legge sempre, anche con `anche_massive=False` e oltre il tetto delle massive. Tolto lo stato (`da_guardare`) torna fra le automatiche.
+- `email_stati_service.py` 1.1: `Quadro.a_mano(mid)`.
+- `tests/test_email_stati.py`: 12 prove (nuova `test_automatica_con_stato_a_mano_sale_fra_le_vere`).
+
+### Da sapere
+- Solo backend, nessuna migrazione. La pagina mostra queste righe come le altre (nessun segno «automatica» in riga: da valutare).
+- Lo scambio di una mail automatica è la mail stessa: le automatiche non entrano nel calcolo dei legami fra mail.
+
 ## 2026-12-03 — Clienti 3.58 / sistema 6.27 (mig 263) / connettore 1.29: stato degli scambi di posta `[core]`
 Marco: «la cosa migliore è tenerlo direttamente sul VPS, nella pagina Posta, con degli "stati" per le singole email, così le riguarda, e se hanno degli stati che vanno riguardati li riguarda». E sullo scambio: «se riusciamo a raggrupparle sarebbe una grande cosa».
 Contesto: il giro della posta teneva la sua memoria in `STATO_APERTI.md` sul Mac (a Mac spento restava senza memoria, e per metà ricopiava cose che TRGB sa già). Studio delle caselle del 3/12 in `01_osteria_tre_gobbi/…/Mail/giro/STUDIO_CASELLE_2026-12-03.md`.

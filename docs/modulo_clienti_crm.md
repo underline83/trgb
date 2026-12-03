@@ -799,7 +799,7 @@ Marco, 2/12/2026: «una casella di posta personale… legata al mio utente; in t
 | C-CL-PP08 | «✓ Gestita» / «Rimetti da rispondere» su una mail di una casella | `POST /email/posta/{id}/gestita`, `segna_gestita`, `ClientiPosta.jsx:MailCasella` | chi vede la casella | 🆕 |
 | C-CL-PP09 | Q segna gestita una mail, dopo il sì di Marco | `connettore/server.py:posta_segna_gestita` | Q, admin dal connettore | 🆕 |
 | C-CL-PP10 | Stato dello scambio (da guardare / tocca a me / aspetto loro con «riguarda il» / chiusa) e nota, valido per tutte le mail legate fra loro | `POST /email/posta/{id}/stato`, `email_stati_service.imposta`, `ClientiPosta.jsx:StatoScambio` | chi vede la casella | 🆕 |
-| C-CL-PP11 | Posta per scambio: una riga per scambio, filtro per stato, elenco delle mail dello scambio nella mail aperta | `GET /email/posta?stato=&raggruppa=`, `email_stati_service.Quadro`, `ClientiPosta.jsx` | chi vede la casella | 🆕 |
+| C-CL-PP11 | Posta per scambio: una riga per scambio, filtro per stato, elenco delle mail dello scambio nella mail aperta; una mail automatica con uno stato messo a mano sta fra le vere (3.59) | `GET /email/posta?stato=&raggruppa=`, `email_stati_service.Quadro`, `ClientiPosta.jsx` | chi vede la casella | 🆕 |
 | C-CL-PP12 | Q legge ciò che va riguardato e mette lo stato durante il giro (chiusa solo col sì di Marco) | `connettore/server.py:posta_stato`, `posta_elenco(da_riguardare)` | Q, admin dal connettore | 🆕 |
 
 Punti aperti: mai provato dal vivo (2/12); un utente senza Clienti › Posta non può usare «Rispondi con un template» (rotte del modulo clienti, ruoli loro); la voce «Posta» del menu in alto segue ancora solo `clienti/posta`; pagina unica di Q con tutti gli interruttori → roadmap MQ.1.

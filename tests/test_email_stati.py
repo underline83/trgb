@@ -252,6 +252,22 @@ class TestStato(Base):
         self.assertEqual(res["quante"], 0)
         self.assertNotIn("stato", res["massive"][0])
 
+    def test_automatica_con_stato_a_mano_sale_fra_le_vere(self):
+        ID["m"] = metti("<m@x>", "noreply@inps.it", "2026-12-01 10:00:00", massiva=1, oggetto="SEND")
+        metti("<n@x>", "newsletter@x.it", "2026-12-01 10:01:00", massiva=1)
+        S.imposta(ID["m"], "tocca_a_me", "Q", nota="da pagare")
+        for k in ({}, {"anche_massive": False}, {"da_riguardare": True}, {"stati": ["tocca_a_me"]}, {"raggruppa": True}):
+            res = C.elenco(giorni=3650, anche_trgb=False, **k)
+            self.assertEqual([m["id"] for m in res["mail"]], [ID["m"]], k)
+            self.assertTrue(res["mail"][0]["automatica"])
+            self.assertEqual(res["mail"][0]["stato"]["nota"], "da pagare")
+            self.assertNotIn(ID["m"], [m["id"] for m in res["massive"]])
+        self.assertEqual(C.elenco(giorni=3650, anche_trgb=False)["n_massive"], 1)
+        S.imposta(ID["m"], "da_guardare", "marco")          # tolto lo stato: torna fra le automatiche
+        res = C.elenco(giorni=3650, anche_trgb=False)
+        self.assertEqual(res["quante"], 0)
+        self.assertEqual(res["n_massive"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

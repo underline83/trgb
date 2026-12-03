@@ -1,4 +1,7 @@
-# @version: v1.10 (2026-12-03) — stati degli SCAMBI (email_stati_service, mig 263): elenco() e leggi() portano `scambio` e `stato`;
+# @version: v1.11 (2026-12-03) — una mail AUTOMATICA (massiva o marcata spam) a cui qualcuno ha messo uno stato a mano
+#   sale fra le mail vere dell'elenco (con `automatica`: true), filtri per stato e da_riguardare compresi: prima lo stato
+#   si salvava ma la riga restava fra le «notifiche automatiche», invisibile al giro. Vale anche con anche_massive=False.
+# v1.10 (2026-12-03) — stati degli SCAMBI (email_stati_service, mig 263): elenco() e leggi() portano `scambio` e `stato`;
 #   elenco(stati=…, da_riguardare=…, raggruppa=…); leggi() dà `scambio_mail` (le mail dello scambio)
 # v1.9 (2026-12-03) — elimina_casella vale per TUTTE le caselle (Marco 3/12): esce dall'elenco e TRGB smette di
 #   leggerla; le mail già lette restano in archivio, nascoste, e tornano se la stessa casella si ricollega
@@ -1071,7 +1074,8 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
     alle richieste dei clienti); chiedendo una casella per nome la PEC esce comunque.
     Ogni mail vera porta `scambio` (sigla dello scambio a cui appartiene), `scambio_n` (quante
     mail ha, se più di una) e `stato` (email_stati_service: valore, auto, perche, nota,
-    riguarda_il, da_riguardare). `stati` = solo quei valori; da_riguardare=True = solo ciò che
+    riguarda_il, da_riguardare). Una mail automatica con uno stato messo a mano sta fra le vere
+    (`automatica`: true), non fra le massive. `stati` = solo quei valori; da_riguardare=True = solo ciò che
     il giro deve riguardare (da guardare, tocca a me, aspetto loro arrivata alla data);
     raggruppa=True = una riga per scambio, la mail più recente, con `scambio_altre`."""
     stati = [s for s in (stati or []) if s]
@@ -1125,6 +1129,10 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
             righe += [dict(r) for r in conn.execute(
                 f"SELECT * FROM email_posta WHERE {' AND '.join(where)} AND massiva = ? "
                 f"ORDER BY data DESC, id DESC LIMIT ?", par + [massiva, quante])]
+        # le automatiche con uno stato messo a mano si leggono sempre: sono diventate cose da seguire
+        righe += [dict(r) for r in conn.execute(
+            f"SELECT * FROM email_posta WHERE {' AND '.join(where)} AND (massiva = 1 OR spam_marcato = 1) "
+            f"AND message_id IN (SELECT scambio FROM email_posta_stati)", par)]
         # una riga per casella + Message-ID: quella ancora presente, poi la cartella più «viva»
         scelte: Dict[tuple, dict] = {}
         for r in righe:
@@ -1185,7 +1193,8 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
         if da_noi and not risposto:
             risposto, come = True, "mandata da una nostra casella (copia): non serve risposta"
         in_ritardo = bool(soglia and (r["data"] or "") < soglia)
-        if (r["massiva"] or r["spam_marcato"]) and r["ruolo"] != "inviata":
+        automatica = bool(r["massiva"] or r["spam_marcato"]) and r["ruolo"] != "inviata"
+        if automatica and not quadro.a_mano(r["message_id"]):
             if anche_massive:
                 massive.append(_senza_vuoti({
                     "id": r["id"], "casella": da_dove, "dove": _dove(r["ruolo"], r["presente"]),
@@ -1213,6 +1222,8 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
             riga["da_noi"] = True
         if scartata:
             riga["scartata"] = scartata
+        if automatica:
+            riga["automatica"] = True
         vere.append(riga)
     for m in trgb:
         if solo_da_rispondere and (m.get("risposto") or m.get("stato_trgb") == "gestita"):

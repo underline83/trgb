@@ -1,5 +1,6 @@
 # Modulo: platform (mattone M.D, posta in arrivo) — [core]
-# @version: v1.0 (2026-12-03) — stato degli SCAMBI di posta: da guardare / tocca a me / aspetto loro / chiusa,
+# @version: v1.1 (2026-12-03) — Quadro.a_mano(mid): lo scambio ha uno stato messo a mano (serve all'elenco per le automatiche).
+# v1.0 (2026-12-03) — stato degli SCAMBI di posta: da guardare / tocca a me / aspetto loro / chiusa,
 #   con nota e «riguarda il». Lo stato vale per lo scambio (le mail legate da In-Reply-To/References), non per
 #   la singola mail; quello che TRGB sa già lo mette da solo (risposta partita, cliente che riscrive).
 # -*- coding: utf-8 -*-
@@ -172,6 +173,10 @@ class Quadro:
             self._radici.setdefault(m, cur) if m == mid else None
         self._radici[mid] = cur
         return cur
+
+    def a_mano(self, mid: str) -> bool:
+        """Qualcuno ha messo uno stato su questo scambio (anche se poi è cambiato da solo)."""
+        return self.radice(mid) in self.righe
 
     def dello_scambio(self, radice: str) -> Dict[str, Any]:
         """Lo stato efficace dello scambio (senza guardare la singola riga)."""

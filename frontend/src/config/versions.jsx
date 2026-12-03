@@ -630,6 +630,10 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.59 (2026-12-03): Posta — una mail AUTOMATICA (newsletter/notifica, o marcata spam) con uno stato messo a mano sale fra le
+    //   mail vere dell'elenco (`automatica`), filtri per stato e «da riguardare» compresi: prima lo stato si salvava ma la riga
+    //   restava fra le «notifiche automatiche», invisibile alla pagina e al giro (bollette, ricevute, avvisi INPS). Solo backend:
+    //   email_caselle_service 1.11, email_stati_service 1.1. Nessuna migrazione.
     // 3.58 (2026-12-03): Posta — STATO DEGLI SCAMBI (Marco: «degli stati per le singole email», raggruppate per scambio):
     //   da guardare / tocca a me / aspetto loro (con «riguarda il») / chiusa, più una nota; vale per tutte le mail legate
     //   fra loro (anche fra caselle); TRGB lo aggiorna da solo quando parte una risposta o il cliente riscrive. Filtro per
@@ -800,7 +804,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.58",
+    version: "3.59",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
