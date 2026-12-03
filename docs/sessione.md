@@ -1,6 +1,8 @@
 # TRGB — Briefing sessione
 
-**Da pushare — Clienti 3.59 (2026-12-03 sera)** `[core]`: una mail automatica (newsletter/notifica/spam marcato) con uno stato messo a mano sale fra le mail vere dell'elenco (`automatica`), così pagina e giro la vedono. Solo backend: `email_caselle_service.py` 1.11, `email_stati_service.py` 1.1, `tests/test_email_stati.py` (12 prove), `versions.jsx`, changelog, `modulo_clienti_crm.md`. Nessuna migrazione. **Dopo il push**: Clienti › Posta, filtro «Tocca a me» → devono esserci anche A2A, PagoPA, Mailchimp, Revolut, Adobe, SEND INPS (11 righe oggi invisibili).
+**Da pushare — Clienti 3.60 / connettore 1.30 (2026-12-03 sera)** `[core]`: nomi degli stati della posta scelti da Marco — Nuova / Da rispondere / Risposta / Gestita (valori invariati); filtro «Da rispondere» di prima → «Senza risposta». File: `ClientiPosta.jsx` 1.11, `email_stati_service.py` 1.2, `connettore/server.py` 1.30, `versions.jsx`, changelog, `modulo_clienti_crm.md`. Nessuna migrazione. **Dopo il push**: Ctrl+Shift+R, Clienti › Posta → i quattro chip coi nomi nuovi; riagganciare il connettore.
+
+**Pushata il 3/12 (`cbf9ed01`) — Clienti 3.59**: le mail automatiche con uno stato messo a mano stanno fra le vere. Provato dal vivo (Sector Alarm 2341 esce con `automatica: true`).
 
 **Pushata il 3/12 (`c8753c98`) — Clienti 3.58 / sistema 6.27 (mig 263) / connettore 1.29, con la 3.57**: stato degli scambi di posta. Provato dal vivo: `GET /email/posta?raggruppa=true`, `POST /email/posta/{id}/stato` (42 stati dell'arretrato scritti come Q il 3/12 sera), `posta_stato` visibile in una chat nuova. **Da guardare ancora**: la pagina (chip, «🧵 N mail», «Per scambio», riquadro stato) con Ctrl+Shift+R; «Elimina» casella della 3.57. **Giro**: l'attività pianificata ha ancora il prompt vecchio finché Marco non salva dal Mac il testo `_strumenti/prompt_giro_v4_stati_in_TRGB.md`; poi va slegata dal Mac.
 

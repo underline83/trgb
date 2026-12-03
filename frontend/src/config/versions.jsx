@@ -630,6 +630,9 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.60 (2026-12-03): Posta — nomi degli stati scelti da Marco: Nuova / Da rispondere / Risposta / Gestita (prima Da guardare /
+    //   Tocca a me / Aspetto loro / Chiusa). Solo etichette: i valori salvati non cambiano. Il filtro «Da rispondere» di prima
+    //   (mail senza risposta) si chiama «Senza risposta». ClientiPosta 1.11, email_stati_service 1.2, connettore 1.30.
     // 3.59 (2026-12-03): Posta — una mail AUTOMATICA (newsletter/notifica, o marcata spam) con uno stato messo a mano sale fra le
     //   mail vere dell'elenco (`automatica`), filtri per stato e «da riguardare» compresi: prima lo stato si salvava ma la riga
     //   restava fra le «notifiche automatiche», invisibile alla pagina e al giro (bollette, ricevute, avvisi INPS). Solo backend:
@@ -804,7 +807,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.59",
+    version: "3.60",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",

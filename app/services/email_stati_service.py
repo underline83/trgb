@@ -1,5 +1,6 @@
 # Modulo: platform (mattone M.D, posta in arrivo) — [core]
-# @version: v1.1 (2026-12-03) — Quadro.a_mano(mid): lo scambio ha uno stato messo a mano (serve all'elenco per le automatiche).
+# @version: v1.2 (2026-12-03) — etichette nuove (Marco): Nuova / Da rispondere / Risposta / Gestita; valori invariati.
+# v1.1 (2026-12-03) — Quadro.a_mano(mid): lo scambio ha uno stato messo a mano (serve all'elenco per le automatiche).
 # v1.0 (2026-12-03) — stato degli SCAMBI di posta: da guardare / tocca a me / aspetto loro / chiusa,
 #   con nota e «riguarda il». Lo stato vale per lo scambio (le mail legate da In-Reply-To/References), non per
 #   la singola mail; quello che TRGB sa già lo mette da solo (risposta partita, cliente che riscrive).
@@ -57,8 +58,9 @@ from app.utils.locale_data import locale_timezone
 
 STATI = ("da_guardare", "tocca_a_me", "aspetto_loro", "chiusa")
 SALVABILI = ("tocca_a_me", "aspetto_loro", "chiusa")
-ETICHETTE = {"da_guardare": "Da guardare", "tocca_a_me": "Tocca a me",
-             "aspetto_loro": "Aspetto loro", "chiusa": "Chiusa"}
+# I nomi che vede Marco (3/12 sera): Nuova / Da rispondere / Risposta / Gestita. I valori salvati non cambiano.
+ETICHETTE = {"da_guardare": "Nuova", "tocca_a_me": "Da rispondere",
+             "aspetto_loro": "Risposta", "chiusa": "Gestita"}
 NOTA_MAX = 300
 _RE_MID = re.compile(r"<[^<>\s]+>")
 _RE_GIORNO = re.compile(r"^\d{4}-\d{2}-\d{2}$")

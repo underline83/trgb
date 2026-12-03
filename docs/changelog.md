@@ -3,6 +3,18 @@
 
 ---
 
+## 2026-12-03 — Clienti 3.60 / connettore 1.30: nomi degli stati della posta `[core]`
+Marco (3/12 sera): «allora mettiamo "Risposta" "Da Rispondere" "Gestita"», e per la mail che nessuno ha valutato «metti nuova».
+
+### Cambiato
+- Etichette degli stati dello scambio: `da_guardare` = **Nuova**, `tocca_a_me` = **Da rispondere**, `aspetto_loro` = **Risposta** (con «riguarda il»), `chiusa` = **Gestita**. Cambiano solo i nomi (pagina, `ETICHETTE` del service, descrizioni del connettore): valori salvati, API e filtri restano gli stessi, nessuna migrazione.
+- Pagina Posta: il filtro che si chiamava «Da rispondere» (mail senza risposta, non messe da parte) ora è **«Senza risposta»**, per non avere due chip con lo stesso nome.
+- Decisione collegata: «gestito» = stato «Gestita» sullo scambio. Il bottone «✓ Gestita» sulla singola mail resta per ora (porta lo scambio a «Gestita» da solo); unirlo allo stato è un passo successivo, da decidere.
+
+### Da sapere
+- Il testo «perché» scritto da TRGB dice ora «prima: risposta / gestita / da rispondere».
+- Il prompt del giro (`_strumenti/prompt_giro_v4_stati_in_TRGB.md`) usa i valori tecnici: resta valido.
+
 ## 2026-12-03 — Clienti 3.59: stato anche sulle mail automatiche `[core]`
 Trovato portando l'arretrato delle caselle negli stati (42 scambi scritti via API il 3/12 sera): 11 erano su mail «automatiche» (avviso SEND dell'INPS, bolletta A2A, ricevute PagoPA, fatture Adobe/Parallels/Allegrini, Mailchimp, Revolut, Sector Alarm, richieste di gruppo TheFork). Lo stato si salvava, ma l'elenco le lasciava fra le «notifiche automatiche», senza stato: né la pagina né `da_riguardare` (il giro) le vedevano.
 

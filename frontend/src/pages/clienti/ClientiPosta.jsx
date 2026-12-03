@@ -1,4 +1,6 @@
-// @version: v1.10 (2026-12-03) — stato degli SCAMBI (Marco 3/12: «degli stati per le singole email», raggruppate per
+// @version: v1.11 (2026-12-03) — nomi degli stati scelti da Marco: Nuova / Da rispondere / Risposta / Gestita (valori invariati:
+//   da_guardare / tocca_a_me / aspetto_loro / chiusa); il filtro di prima «Da rispondere» si chiama «Senza risposta».
+// v1.10 (2026-12-03) — stato degli SCAMBI (Marco 3/12: «degli stati per le singole email», raggruppate per
 //   scambio): chip di stato sulle righe, filtro per stato, «Per scambio» (una riga per scambio, con quante mail ha),
 //   nella mail aperta il riquadro «Stato dello scambio» (stato, nota, riguarda il) e l'elenco delle mail dello scambio.
 //   GET /email/posta?stato=…&raggruppa=true, POST /email/posta/{id}/stato
@@ -65,10 +67,10 @@ const CARTELLE = [
 
 // Stati degli scambi (email_stati_service): gli stessi tre delle pratiche, più quello di partenza
 const STATI_SCAMBIO = [
-  { v: "da_guardare", l: "Da guardare", ico: "👀", cls: "bg-amber-100 text-amber-800" },
-  { v: "tocca_a_me", l: "Tocca a me", ico: "✋", cls: "bg-red-100 text-red-800" },
-  { v: "aspetto_loro", l: "Aspetto loro", ico: "⏳", cls: "bg-sky-100 text-sky-800" },
-  { v: "chiusa", l: "Chiusa", ico: "✓", cls: "bg-neutral-200 text-neutral-600" },
+  { v: "da_guardare", l: "Nuova", ico: "🆕", cls: "bg-amber-100 text-amber-800" },
+  { v: "tocca_a_me", l: "Da rispondere", ico: "✋", cls: "bg-red-100 text-red-800" },
+  { v: "aspetto_loro", l: "Risposta", ico: "⏳", cls: "bg-sky-100 text-sky-800" },
+  { v: "chiusa", l: "Gestita", ico: "✓", cls: "bg-neutral-200 text-neutral-600" },
 ];
 const statoScambio = (v) => STATI_SCAMBIO.find((s) => s.v === v);
 const fmtGiorno = (g) => (g ? g.split("-").reverse().slice(0, 2).join("/") : "");
@@ -411,7 +413,7 @@ export default function ClientiPosta() {
             ) : (
               <>
                 <div className="flex gap-1">
-                  {chip(daRispondere, () => setDaRispondere(true), "Da rispondere")}
+                  {chip(daRispondere, () => setDaRispondere(true), "Senza risposta")}
                   {chip(!daRispondere, () => setDaRispondere(false), "Tutte")}
                 </div>
                 <span className="hidden sm:inline text-neutral-200">|</span>
@@ -895,7 +897,7 @@ function RispostaDaTemplate({ m, onSalvata, toast }) {
 }
 
 // Una mail di un'altra casella, aperta: sola lettura. Si risponde dal proprio programma di posta.
-// Stato dello scambio nella mail aperta: stato, una riga di nota, «riguarda il» (solo con «Aspetto loro»).
+// Stato dello scambio nella mail aperta: stato, una riga di nota, «riguarda il» (solo con «Risposta» = aspetto_loro).
 // Vale per tutte le mail dello scambio. Solo in TRGB: sul server di posta non cambia niente.
 function StatoScambio({ m, onAggiorna, toast }) {
   const st = m.stato || { valore: "da_guardare", auto: true };
