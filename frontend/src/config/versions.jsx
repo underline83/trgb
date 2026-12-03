@@ -630,6 +630,14 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.58 (2026-12-03): Posta — STATO DEGLI SCAMBI (Marco: «degli stati per le singole email», raggruppate per scambio):
+    //   da guardare / tocca a me / aspetto loro (con «riguarda il») / chiusa, più una nota; vale per tutte le mail legate
+    //   fra loro (anche fra caselle); TRGB lo aggiorna da solo quando parte una risposta o il cliente riscrive. Filtro per
+    //   stato, «Per scambio» (una riga per scambio), elenco delle mail dello scambio nella mail aperta. È la memoria del giro
+    //   al posto di STATO_APERTI.md. email_stati_service 1.0 (nuovo), email_caselle_service 1.10, email_router 1.10,
+    //   ClientiPosta 1.10, connettore 1.29 (posta_stato). Mig 263 (sistema 6.27).
+    // 3.57 (2026-12-03): Impostazioni › Email — «Elimina» su tutte le caselle (non più solo le mai lette): esce dall'elenco,
+    //   le mail già lette restano in archivio nascoste e tornano se si ricollega. email_caselle_service 1.9. Nessuna migrazione.
     // 3.56 (2026-12-02): Posta — tre tipi di casella scelti alla creazione (comune, personale, PEC); PEC a parte (pulsante suo,
     //   fuori da «Tutte», solo chi ha la sub nuova clienti/posta_pec: nasce per admin); «Elimina» per le caselle mai lette;
     //   «✓ Gestita» anche sulle mail delle altre caselle (mig 262 email_posta_gestite), come trgb@ e WhatsApp.
@@ -792,7 +800,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.56",
+    version: "3.58",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -998,7 +1006,10 @@ const MODULE_VERSIONS = {
     // 2.76 (2026-11-30): vendita online automatica a «misure» — l'orario si chiude su TheFork se TheFork vende una misura
     //   (1, 2, 3… persone) che nei tavoli liberi di TRGB non entra; niente più numero fisso. La soglia resta come riserva
     //   se TheFork non risponde. Marco 30/11: «preferisco non vendere un 2 su TheFork che non averlo libero».
-    version: "2.76",
+    // 2.77 (2026-12-03): «tavolo +» in Servizio/Mappa — «Sposta al N» e «Sovrapponi» (se non si sta unendo) salvano subito,
+    //   senza il secondo tocco su «Assegna» (Marco: «perché devo confermare con assegna?»). «Unisci» e la scelta di più
+    //   tavoli passano ancora da «Assegna». Se sul tavolo lasciato c'è un'abbinata, la domanda «sposto anche lei?» resta.
+    version: "2.77",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1186,6 +1197,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.27 (2026-12-03): mig 263 — email_posta_stati (stato degli scambi di posta: da guardare / tocca a me / aspetto loro / chiusa).
     // 6.26 (2026-12-02): mig 262 — email_posta_gestite («✓ Gestita» sulle mail delle altre caselle); sotto-modulo nuovo clienti/posta_pec.
     // 6.25 (2026-12-02): sotto-modulo nuovo clienti/posta_mia («Posta · casella personale») — caselle di posta legate a un utente. Nessuna migrazione.
     // 6.24 (2026-11-30): mig 261 — clienti_prenotazioni.provenienza (da dove arriva chi prenota dal widget).
@@ -1390,7 +1402,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.26",
+    version: "6.27",
     label: "Sistema",
     status: "stabile",
     color: "green",

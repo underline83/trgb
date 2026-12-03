@@ -271,6 +271,18 @@ def init_email_db(path=None) -> None:
                 PRIMARY KEY (casella, message_id)
             )
         """)
+        # 2026-12-03 (mig 263): stato degli SCAMBI (email_stati_service). Una riga per scambio a cui
+        # qualcuno ha messo uno stato a mano; «da guardare» è l'assenza della riga.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS email_posta_stati (
+                scambio      TEXT PRIMARY KEY,
+                stato        TEXT NOT NULL CHECK (stato IN ('tocca_a_me','aspetto_loro','chiusa')),
+                nota         TEXT,
+                riguarda_il  TEXT,
+                da           TEXT,
+                at           TEXT
+            )
+        """)
         if "idx_email_bozze_rif" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}:
             conn.execute("CREATE INDEX idx_email_bozze_rif ON email_bozze(rif_fonte, rif_id, stato)")
         # 2026-11-20 (mig 240): da dove viene la data. Colonna libera (niente NOT NULL), solo se manca.

@@ -1,4 +1,8 @@
-// @version: v1.9 (2026-12-02) — PEC a parte: pulsanti PEC separati e «Tutte» senza le PEC (senza_pec); «✓ Gestita» sulle mail
+// @version: v1.10 (2026-12-03) — stato degli SCAMBI (Marco 3/12: «degli stati per le singole email», raggruppate per
+//   scambio): chip di stato sulle righe, filtro per stato, «Per scambio» (una riga per scambio, con quante mail ha),
+//   nella mail aperta il riquadro «Stato dello scambio» (stato, nota, riguarda il) e l'elenco delle mail dello scambio.
+//   GET /email/posta?stato=…&raggruppa=true, POST /email/posta/{id}/stato
+// v1.9 (2026-12-02) — PEC a parte: pulsanti PEC separati e «Tutte» senza le PEC (senza_pec); «✓ Gestita» sulle mail
 //   delle altre caselle (POST /email/posta/{id}/gestita): fuori da «Da rispondere», si annulla; chip «✓ gestita»
 // v1.8 (2026-12-02) — caselle personali: «✉️ La mia casella» (MiaCasella.jsx: ognuno collega la propria), chip
 //   «👤» per le personali, etichetta «personale» nell'elenco; chi ha solo la casella personale non vede trgb@
@@ -59,6 +63,16 @@ const CARTELLE = [
   { v: "cestino", l: "Cestino" },
 ];
 
+// Stati degli scambi (email_stati_service): gli stessi tre delle pratiche, più quello di partenza
+const STATI_SCAMBIO = [
+  { v: "da_guardare", l: "Da guardare", ico: "👀", cls: "bg-amber-100 text-amber-800" },
+  { v: "tocca_a_me", l: "Tocca a me", ico: "✋", cls: "bg-red-100 text-red-800" },
+  { v: "aspetto_loro", l: "Aspetto loro", ico: "⏳", cls: "bg-sky-100 text-sky-800" },
+  { v: "chiusa", l: "Chiusa", ico: "✓", cls: "bg-neutral-200 text-neutral-600" },
+];
+const statoScambio = (v) => STATI_SCAMBIO.find((s) => s.v === v);
+const fmtGiorno = (g) => (g ? g.split("-").reverse().slice(0, 2).join("/") : "");
+
 // Nome corto della casella per i chip: il nome dato in Impostazioni, se no la parte prima della @
 function nomeCasella(c) {
   if (c && c.proprietario) return `👤 ${c.nome || `${c.indirizzo.split("@")[0]}@`}`;
@@ -82,6 +96,8 @@ export default function ClientiPosta() {
   const [accesso, setAccesso] = useState({ vede_trgb: true, puo_personale: false });
   const [miaAperta, setMiaAperta] = useState(false);
   const [daRispondere, setDaRispondere] = useState(true);
+  const [fStato, setFStato] = useState("");            // "" = tutti gli stati
+  const [perScambio, setPerScambio] = useState(true);  // una riga per scambio
   const [cartella, setCartella] = useState(CARTELLE[0].v);
   const [vediMassive, setVediMassive] = useState(false);
   const modoTrgb = casella === "trgb";
@@ -139,6 +155,8 @@ export default function ClientiPosta() {
         if (casella === "tutte") p.set("senza_pec", "true");   // le PEC stanno sul loro pulsante
         p.set("dove", cartella);
         if (daRispondere) p.set("solo_da_rispondere", "true");
+        if (fStato) p.set("stato", fStato);
+        if (perScambio) p.set("raggruppa", "true");
         if (qDeb) p.set("q", qDeb);
         p.set("limite", "300");
         const res = await apiFetch(`${API_BASE}/email/posta?${p}`);
@@ -163,7 +181,7 @@ export default function ClientiPosta() {
     } finally {
       setLoading(false);
     }
-  }, [stato, periodo, collegate, qDeb, modoTrgb, casella, cartella, daRispondere]);
+  }, [stato, periodo, collegate, qDeb, modoTrgb, casella, cartella, daRispondere, fStato, perScambio]);
 
   useEffect(() => { carica(); }, [carica]);
 
@@ -400,6 +418,15 @@ export default function ClientiPosta() {
                 <div className="flex flex-wrap gap-1">
                   {CARTELLE.map((c) => <span key={c.v}>{chip(cartella === c.v, () => setCartella(c.v), c.l)}</span>)}
                 </div>
+                <div className="flex flex-wrap items-center gap-1 basis-full">
+                  <span className="text-[11px] text-neutral-500 mr-1">Stato</span>
+                  {chip(fStato === "", () => setFStato(""), "Tutti")}
+                  {STATI_SCAMBIO.map((s) => (
+                    <span key={s.v}>{chip(fStato === s.v, () => { setFStato(s.v); setDaRispondere(false); }, `${s.ico} ${s.l}`)}</span>
+                  ))}
+                  <span className="hidden sm:inline text-neutral-200 mx-1">|</span>
+                  {chip(perScambio, () => setPerScambio((x) => !x), perScambio ? "✓ Per scambio" : "Per scambio")}
+                </div>
               </>
             )}
             <select value={periodo} onChange={(e) => setPeriodo(e.target.value)}
@@ -511,6 +538,7 @@ export default function ClientiPosta() {
                 </div>
               ) : aperta._casella ? (
                 <MailCasella m={aperta} etichetta={etichetta} onChiudi={() => apri(null)}
+                  onApri={(id) => apri(id, "casella")}
                   onCestinata={() => { apri(null); carica(); }}
                   onAggiorna={() => { carica(); const id = pidAperta; setParams({}); setTimeout(() => setParams({ pid: id }), 0); }}
                   toast={showToast} />
@@ -725,6 +753,15 @@ function RigaCasella({ m, sel, onClick, etichetta }) {
         </div>
         <div className="text-xs text-neutral-500 truncate mt-0.5">{(m.estratto || "").replace(/\s+/g, " ")}</div>
         <div className="flex flex-wrap gap-1 mt-1">
+          {m.stato && statoScambio(m.stato.valore) && (
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${statoScambio(m.stato.valore).cls}`}
+              title={[m.stato.perche, m.stato.nota].filter(Boolean).join(" · ") || undefined}>
+              {statoScambio(m.stato.valore).ico} {statoScambio(m.stato.valore).l}
+              {m.stato.valore === "aspetto_loro" && m.stato.riguarda_il ? ` · ${fmtGiorno(m.stato.riguarda_il)}` : ""}
+            </span>
+          )}
+          {(m.scambio_n || 0) > 1 && <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">🧵 {m.scambio_n} mail</span>}
+          {m.stato && m.stato.nota && <span className="text-[10px] px-1.5 py-0.5 rounded bg-yellow-50 text-neutral-700 max-w-[16rem] truncate">📝 {m.stato.nota}</span>}
           {etichetta && <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${m.personale_di ? "bg-violet-100 text-violet-800" : "bg-sky-100 text-sky-800"}`}>{etichetta}</span>}
           {fuori && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium">{m.dove}</span>}
           {m.pec && <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">PEC{m.pec.tipo !== "messaggio" ? ` · ${m.pec.tipo}` : ""}</span>}
@@ -858,7 +895,76 @@ function RispostaDaTemplate({ m, onSalvata, toast }) {
 }
 
 // Una mail di un'altra casella, aperta: sola lettura. Si risponde dal proprio programma di posta.
-function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, toast }) {
+// Stato dello scambio nella mail aperta: stato, una riga di nota, «riguarda il» (solo con «Aspetto loro»).
+// Vale per tutte le mail dello scambio. Solo in TRGB: sul server di posta non cambia niente.
+function StatoScambio({ m, onAggiorna, toast }) {
+  const st = m.stato || { valore: "da_guardare", auto: true };
+  const [valore, setValore] = useState(st.valore);
+  const [nota, setNota] = useState(st.nota || "");
+  const [giorno, setGiorno] = useState(st.riguarda_il || "");
+  const [lavoro, setLavoro] = useState(false);
+  useEffect(() => { setValore(st.valore); setNota(st.nota || ""); setGiorno(st.riguarda_il || ""); },
+    [m.id, st.valore, st.nota, st.riguarda_il]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cambiato = valore !== st.valore || nota.trim() !== (st.nota || "") || (valore === "aspetto_loro" ? giorno : "") !== (st.riguarda_il || "") || (st.auto && valore !== "da_guardare");
+  const salva = async () => {
+    setLavoro(true);
+    try {
+      const r = await apiFetch(`${API_BASE}/email/posta/${m.id}/stato`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stato: valore, nota: valore === "da_guardare" ? null : nota.trim() || null,
+          riguarda_il: valore === "aspetto_loro" ? giorno || null : null }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || `Errore ${r.status}`);
+      toast(`Stato dello scambio: ${(statoScambio(d.stato.valore) || {}).l || d.stato.valore}`);
+      onAggiorna && onAggiorna();
+    } catch (e) {
+      toast(e.message, true);
+    } finally {
+      setLavoro(false);
+    }
+  };
+  return (
+    <div className="pt-2 border-t border-neutral-100 space-y-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-xs font-medium text-neutral-700 mr-1">Stato dello scambio</span>
+        {STATI_SCAMBIO.map((s) => (
+          <button key={s.v} type="button" onClick={() => setValore(s.v)} disabled={lavoro}
+            className={`px-3 py-1.5 min-h-[44px] rounded-lg text-xs font-medium border transition ${valore === s.v ? `${s.cls} border-transparent ring-2 ring-brand-blue` : "bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-50"}`}>
+            {s.ico} {s.l}
+          </button>
+        ))}
+      </div>
+      {(st.perche || (!st.auto && st.da)) && (
+        <div className="text-[11px] text-neutral-500">
+          {st.auto ? `Messo da TRGB: ${st.perche || "nessuno l'ha ancora valutata"}` : `Messo da ${st.da}${st.at ? ` il ${fmtDataLunga(st.at)}` : ""}`}
+        </div>
+      )}
+      {valore !== "da_guardare" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="text" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300}
+            placeholder="Nota: cosa manca o cosa si aspetta"
+            className="flex-1 min-w-[12rem] min-h-[44px] px-3 rounded-lg border border-neutral-200 text-sm" />
+          {valore === "aspetto_loro" && (
+            <label className="flex items-center gap-1 text-xs text-neutral-600">
+              riguarda il
+              <input type="date" value={giorno} onChange={(e) => setGiorno(e.target.value)}
+                className="min-h-[44px] px-2 rounded-lg border border-neutral-200 text-sm" />
+            </label>
+          )}
+        </div>
+      )}
+      {cambiato && (
+        <div className="flex items-center gap-2">
+          <Btn variant="primary" size="md" onClick={salva} loading={lavoro} disabled={lavoro}>Salva lo stato</Btn>
+          <span className="text-[11px] text-neutral-500">Vale per tutte le mail dello scambio. In Mail non cambia niente.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, onApri, toast }) {
   const [conferma, setConferma] = useState(false);
   const [lavoro, setLavoro] = useState(false);
   const [confCestino, setConfCestino] = useState(false);
@@ -1012,6 +1118,28 @@ function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, toast })
       {(m.altre_copie || []).length > 0 && (
         <p className="text-[11px] text-neutral-400">Stessa mail anche in: {m.altre_copie.map((c) => `${c.casella} (${c.dove})`).join(", ")}</p>
       )}
+
+      {(m.scambio_mail || []).length > 1 && (
+        <div className="pt-2 border-t border-neutral-100">
+          <div className="text-xs font-medium text-neutral-700 mb-1">🧵 Lo scambio ({m.scambio_mail.length} mail)</div>
+          <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-100">
+            {m.scambio_mail.map((x) => (
+              <li key={x.id}>
+                <button type="button" disabled={!!x.questa} onClick={() => onApri && onApri(x.id)}
+                  className={`w-full text-left px-3 py-2 min-h-[44px] text-xs flex items-baseline gap-2 ${x.questa ? "bg-teal-50" : "hover:bg-neutral-50"}`}>
+                  <span className="text-neutral-400 whitespace-nowrap">{fmtData(x.data)}</span>
+                  <span className={`truncate ${x.nostra ? "text-emerald-800" : "text-neutral-800"}`}>
+                    {x.nostra ? "↩️ noi" : (x.mittente_nome || x.mittente || "?")} — {x.oggetto || "(senza oggetto)"}
+                  </span>
+                  <span className="ml-auto text-[10px] text-neutral-400 whitespace-nowrap">{etichetta(x.casella)}{x.dove && x.dove !== "posta in arrivo" ? ` · ${x.dove}` : ""}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <StatoScambio m={m} onAggiorna={onAggiorna} toast={toast} />
 
       {m.dove !== "inviata" && !(m.pec && m.pec.tipo !== "messaggio") && (
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-neutral-100">

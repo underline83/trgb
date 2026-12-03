@@ -661,17 +661,28 @@ class TestTipiPecGestita(Base):
         sola = C.elenco(anche_trgb=False, casella="tregobbi@pec.it", senza_pec=True)["mail"]
         self.assertEqual([(m["oggetto"], m.get("casella_pec")) for m in sola], [("Atto di intimazione", True)])
 
-    def test_elimina_solo_mai_lette(self):
+    def test_elimina(self):
         C.salva_casella({"indirizzo": "marco@tregobbi.it", "imap_host": "imaps.aruba.it"})
         self.assertEqual({c["indirizzo"]: c["mail_lette"] for c in C.stato()["caselle"]},
                          {"info@tregobbi.it": 0, "marco@tregobbi.it": 0})
         C.esegui_giro(apri=self.casella())
-        with self.assertRaises(ValueError):                                 # info@ ha posta: si spegne, non si elimina
-            C.elimina_casella("info-tregobbi-it")
-        self.assertEqual(C.elimina_casella("marco-tregobbi-it"), {"eliminata": "marco-tregobbi-it"})
+        self.assertEqual(C.elimina_casella("marco-tregobbi-it"), {"eliminata": "marco-tregobbi-it", "mail_in_archivio": 0})
         self.assertEqual([c["id"] for c in C.config()["caselle"]], ["info-tregobbi-it"])
         with self.assertRaises(ValueError):
             C.elimina_casella("marco-tregobbi-it")
+        # anche una casella con posta (3/12): esce dall'elenco, le mail restano in archivio ma nessuno le vede
+        n = C.mail_lette("info-tregobbi-it")
+        self.assertGreater(n, 0)
+        self.assertEqual(C.elimina_casella("info-tregobbi-it")["mail_in_archivio"], n)
+        self.assertEqual(C.config()["caselle"], [])
+        sup = {"username": "admin", "role": "superadmin"}
+        self.assertEqual(C.elenco(anche_trgb=False, solo=C.consentite(sup))["mail"], [])
+        self.assertEqual(C.mail_lette("info-tregobbi-it"), n)
+        # ricollegata: stesso indirizzo, stesse mail, niente riscaricato
+        C.salva_casella({"indirizzo": "info@tregobbi.it", "imap_host": "imaps.aruba.it", "password": PW_INFO})
+        cas = self.casella()
+        self.assertEqual(C.esegui_giro(apri=cas)["nuove"], 0)
+        self.assertIn("Cena per 12 sabato", {m["oggetto"] for m in C.elenco(anche_trgb=False, solo=C.consentite(sup))["mail"]})
 
     def test_gestita(self):
         C.esegui_giro(apri=self.casella())

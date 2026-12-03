@@ -9,6 +9,11 @@ Marco ha anticipato a stasera (mercoledì, chiuso). Fatto: build di prova pulita
 **Cambi rispetto al piano qui sotto:** i file vanno in `/var/www/trgb-app` (non in `frontend/dist`); la build usa `--mode vps` (stesso `.env.vps` di prima); il giro delle pagine si fa sul gestionale vero dopo il passaggio, con Vite di riserva; i passi 6-10 li fa `tools/deploy/frontend_statico_attiva.sh`, il ritorno `frontend_statico_indietro.sh`.
 **Da fare:** push → script → giro pagine → Fase 4.
 
+## Stato al 2026-12-03
+
+Passaggio fatto il 2/12 alle 20:32; pagina bianca fino all'1:23 del 3/12 (import circolare `vendor` ↔ `vendor-react`, corretto: vedi changelog 2026-12-03). All'1:27 Marco: «sembra ok».
+**Deciso da Marco (3/12):** «testiamo fino al 9 e il 9 spegniamo Vite». Fino a mercoledì 9 dicembre Vite resta acceso di riserva; il 9, se non ci sono stati problemi, Fase 4.
+
 ## Perché adesso
 
 1. **È il prerequisito dell'app** (Capacitor impacchetta una build, non un dev server). Il refactor monorepo R1–R8c è chiuso: questo è l'unico blocco tecnico rimasto prima di Capacitor.

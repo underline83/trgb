@@ -1,4 +1,5 @@
-# @version: v1.8 — tre tipi di casella (comune, personale, PEC) su POST /email/caselle/ (campo tipo); PEC solo per chi ha
+# @version: v1.10 — stati degli scambi: POST /email/posta/{id}/stato, GET /email/posta con stato, da_riguardare, raggruppa (2026-12-03)
+# v1.8 — tre tipi di casella (comune, personale, PEC) su POST /email/caselle/ (campo tipo); PEC solo per chi ha
 #   Clienti › «Posta · PEC»; DELETE /email/caselle/{id} (solo mai lette); POST /email/posta/{id}/gestita (2026-12-02)
 # v1.7 — caselle PERSONALI (2026-12-02): GET/POST /email/mie/ (ognuno la propria, sub clienti/posta_mia), campi
 #   proprietario e q su POST /email/caselle/; posta, bozze, cestino, prova e giro filtrati su ciò che l'utente può vedere
@@ -73,9 +74,11 @@ Chi ha solo Clienti › «Posta · casella personale» entra nella pagina Posta 
 TIPI, PEC, GESTITA (v1.8, 2026-12-02) — Marco: comuni, personali, PEC a parte; «da gestire» anche sulle altre
 ---------------------------------------------------------------------------------------------------------
   POST   /email/caselle/              campo `tipo`: comune | personale (+ proprietario) | pec
-  DELETE /email/caselle/{id}          elimina una casella MAI letta (0 mail in archivio); le altre si spengono
+  DELETE /email/caselle/{id}          toglie una casella dall'elenco (tutte, dal 3/12): le mail lette restano in archivio, nascoste
   GET    /email/posta?senza_pec=true  «Tutte» senza le PEC (la pagina le tiene su un pulsante loro)
   POST   /email/posta/{id}/gestita    {"gestita": true|false} — fuori da «da rispondere», niente sul server di posta
+  POST   /email/posta/{id}/stato      {"stato", "nota", "riguarda_il", "fonte"} — stato dello SCAMBIO (v1.10, 2026-12-03,
+                                      email_stati_service); GET /email/posta?stato=…&da_riguardare=true&raggruppa=true
 Le PEC del locale le vede solo chi ha Clienti › «Posta · PEC» (matrice Moduli, nasce per admin).
 
 BOZZE E INVII (v1.4, 2026-11-20) — email_scrittura_service
@@ -380,8 +383,8 @@ def casella_salva_ep(payload: CasellaIn, user: Dict[str, Any] = Depends(_ADMIN_P
 
 @router.delete("/caselle/{casella_id}")
 def casella_elimina_ep(casella_id: str, user: Dict[str, Any] = Depends(_ADMIN_POSTA)):
-    """Elimina una casella mai letta (collegata per sbaglio o mai configurata). Una casella con
-    posta in archivio non si elimina: 400, si spegne."""
+    """Toglie una casella dall'elenco (tutte, dal 3/12/2026): TRGB smette di leggerla. Le mail
+    già lette restano in archivio, nascoste; tornano se la casella si ricollega."""
     if casella_id not in _vede(user):
         raise HTTPException(status_code=404, detail="Casella non trovata")
     try:
@@ -421,6 +424,9 @@ def posta_elenco_ep(
     anche_massive: bool = Query(True),
     anche_trgb: bool = Query(True),
     senza_pec: bool = Query(False, description="true = senza le caselle PEC («Tutte» della pagina)"),
+    stato: Optional[str] = Query(None, description="da_guardare,tocca_a_me,aspetto_loro,chiusa (separati da virgola)"),
+    da_riguardare: bool = Query(False, description="true = solo ciò che va riguardato (da guardare, tocca a me, aspetto loro alla data)"),
+    raggruppa: bool = Query(False, description="true = una riga per scambio (la mail più recente)"),
     limite: int = Query(100, ge=1, le=500),
     user: Dict[str, Any] = Depends(_posta_o_mia),
 ):
@@ -428,7 +434,9 @@ def posta_elenco_ep(
         return email_caselle_service.elenco(
             dal=dal, giorni=giorni, casella=casella, dove=[x.strip() for x in dove.split(",")] if dove else None,
             q=q, solo_da_rispondere=solo_da_rispondere, anche_massive=anche_massive, anche_trgb=anche_trgb,
-            limite=limite, solo=_vede(user), vede_trgb=_locale(user), senza_pec=senza_pec)
+            limite=limite, solo=_vede(user), vede_trgb=_locale(user), senza_pec=senza_pec,
+            stati=[x.strip() for x in stato.split(",")] if stato else None,
+            da_riguardare=da_riguardare, raggruppa=raggruppa)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -451,6 +459,36 @@ def posta_gestita_ep(email_id: int, payload: GestitaIn, user: Dict[str, Any] = D
     if email_caselle_service.casella_di_mail(email_id) not in _vede(user):
         raise HTTPException(status_code=404, detail="Mail non trovata")
     return email_caselle_service.segna_gestita(email_id, payload.gestita, user["username"])
+
+
+class StatoScambioIn(BaseModel):
+    stato: str                              # da_guardare | tocca_a_me | aspetto_loro | chiusa
+    nota: Optional[str] = None
+    riguarda_il: Optional[str] = None       # AAAA-MM-GG, solo con aspetto_loro
+    fonte: str = "casella"                  # casella | trgb
+
+
+@router.post("/posta/{email_id}/stato")
+def posta_stato_ep(email_id: int, payload: StatoScambioIn, user: Dict[str, Any] = Depends(_posta_o_mia)):
+    """Lo stato dello SCAMBIO a cui appartiene la mail (email_stati_service): vale per tutte le
+    sue mail, in ogni casella. Non tocca il server di posta. «da_guardare» toglie lo stato messo a mano."""
+    from app.services import email_stati_service
+    if payload.fonte == "trgb":
+        if not _locale(user):
+            raise HTTPException(status_code=404, detail="Mail non trovata")
+    elif payload.fonte != "casella" or email_caselle_service.casella_di_mail(email_id) not in _vede(user):
+        raise HTTPException(status_code=404, detail="Mail non trovata")
+    cfg = email_caselle_service.config()
+    try:
+        r = email_stati_service.imposta(
+            email_id, payload.stato, user["username"], nota=payload.nota, riguarda_il=payload.riguarda_il,
+            fonte=payload.fonte, nostri=set(email_caselle_service.indirizzi_nostri(cfg)),
+            indirizzi={c["id"]: c["indirizzo"] for c in cfg["caselle"]})
+    except email_stati_service.ErroreStato as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    if not r:
+        raise HTTPException(status_code=404, detail="Mail non trovata")
+    return r
 
 
 @router.post("/posta/{email_id}/cestina")

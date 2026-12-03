@@ -74,6 +74,7 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
   const [mandaConferma, setMandaConferma] = useState(false);
   const searchRef = useRef(null);
   const searchTimeout = useRef(null);
+  const searchGiro = useRef(0); // numero dell'ultima ricerca partita: le risposte più vecchie si buttano
 
   // Carica config
   useEffect(() => {
@@ -112,14 +113,18 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
   }, [form.data_pasto, form.ora_pasto, soglia]);
 
   // Autocomplete clienti
+  // 2026-12-03 — vale solo la risposta dell'ULTIMA ricerca partita. Prima, se il server
+  // rispondeva lento, la risposta di «347» arrivava dopo quella del numero intero e la
+  // copriva: l'elenco mostrava altri clienti (Marco, 3/12: «non sta cercando», poi elenco sbagliato).
   useEffect(() => {
-    if (searchQ.length < 2) { setSearchResults([]); return; }
     if (searchTimeout.current) clearTimeout(searchTimeout.current);
+    const giro = ++searchGiro.current;
+    if (searchQ.length < 2) { setSearchResults([]); return; }
     searchTimeout.current = setTimeout(() => {
       apiFetch(`${API_BASE}/prenotazioni/clienti/search?q=${encodeURIComponent(searchQ)}`)
         .then((r) => r.json())
-        .then((d) => setSearchResults(d.clienti || []))
-        .catch(() => setSearchResults([]));
+        .then((d) => { if (giro === searchGiro.current) setSearchResults(d.clienti || []); })
+        .catch(() => { if (giro === searchGiro.current) setSearchResults([]); });
     }, 300);
   }, [searchQ]);
 

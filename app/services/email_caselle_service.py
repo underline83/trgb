@@ -1,4 +1,8 @@
-# @version: v1.8 (2026-12-02) — tre tipi di casella scelti alla creazione: comune, personale, PEC (`pec` esplicito, non più
+# @version: v1.10 (2026-12-03) — stati degli SCAMBI (email_stati_service, mig 263): elenco() e leggi() portano `scambio` e `stato`;
+#   elenco(stati=…, da_riguardare=…, raggruppa=…); leggi() dà `scambio_mail` (le mail dello scambio)
+# v1.9 (2026-12-03) — elimina_casella vale per TUTTE le caselle (Marco 3/12): esce dall'elenco e TRGB smette di
+#   leggerla; le mail già lette restano in archivio, nascoste, e tornano se la stessa casella si ricollega
+# v1.8 (2026-12-02) — tre tipi di casella scelti alla creazione: comune, personale, PEC (`pec` esplicito, non più
 #   solo indovinato dall'indirizzo); la PEC a parte (consentite(pec=…), elenco(senza_pec=…)); elimina_casella per quelle
 #   mai lette; «✓ Gestita» (segna_gestita, tabella email_posta_gestite, mig 262): fuori da «da rispondere»
 # v1.7 (2026-12-02) — caselle PERSONALI: `proprietario` (utente a cui è legata: la vedono lui, il superadmin e Q) e
@@ -84,6 +88,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from app.models.email_db import get_email_conn, init_email_db
 from app.services import email_in_service as base
+from app.services import email_stati_service as stati_srv
 from app.utils.locale_data import locale_data_dir, locale_timezone
 
 logger = logging.getLogger("trgb.email.caselle")
@@ -428,9 +433,13 @@ def mail_lette(cid: str, conn=None) -> int:
 
 
 def elimina_casella(cid: str) -> dict:
-    """Toglie dall'elenco una casella MAI letta (nessuna mail in archivio, nessuna bozza):
-    una casella collegata per sbaglio o mai configurata. Una casella che ha già letto della
-    posta non si elimina: si spegne, e le mail restano."""
+    """Toglie una casella dall'elenco: TRGB smette di leggerla e sparisce da Posta e dal
+    connettore. Vale per tutte (Marco, 3/12/2026: «metti a tutte la possibilità di essere
+    eliminata»). NON cancella niente: le mail già lette restano in email_posta, nascoste
+    perché la casella non è più fra quelle consentite a nessuno; se la stessa casella si
+    ricollega (stesso indirizzo = stesso id) tornano, e la lettura riprende da dov'era.
+    Sul server di posta non succede niente. Le bozze ancora aperte di quella casella non si
+    possono più mandare da TRGB (restano nelle Bozze di Mail)."""
     init_email_db()
     cur = _load_file()
     caselle = [dict(c) for c in cur.get("caselle") or [] if isinstance(c, dict)]
@@ -440,17 +449,11 @@ def elimina_casella(cid: str) -> dict:
     conn = get_email_conn()
     try:
         n = mail_lette(cid, conn)
-        bozze = conn.execute("SELECT COUNT(*) FROM email_bozze WHERE casella = ?", (cid,)).fetchone()[0]
-        if n or bozze:
-            raise ValueError(f"Questa casella ha già {n} mail in archivio: non si elimina, si spegne («Leggila» tolto)")
-        conn.execute("DELETE FROM email_posta_cursore WHERE casella = ?", (cid,))
-        conn.execute("DELETE FROM email_posta_giri WHERE casella = ?", (cid,))
-        conn.commit()
     finally:
         conn.close()
     cur["caselle"] = resto
     _scrivi_file(cur)
-    return {"eliminata": cid}
+    return {"eliminata": cid, "mail_in_archivio": n}
 
 
 def segna_gestita(email_id: int, gestita: bool, da: str) -> Optional[dict]:
@@ -1054,7 +1057,9 @@ def _valida_dal(dal: Optional[str]) -> Optional[str]:
 def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Optional[str] = None,
            dove: Optional[List[str]] = None, q: Optional[str] = None, solo_da_rispondere: bool = False,
            anche_massive: bool = True, anche_trgb: bool = True, limite: int = 100,
-           solo: Optional[set] = None, vede_trgb: bool = True, senza_pec: bool = False) -> Dict[str, Any]:
+           solo: Optional[set] = None, vede_trgb: bool = True, senza_pec: bool = False,
+           stati: Optional[List[str]] = None, da_riguardare: bool = False,
+           raggruppa: bool = False) -> Dict[str, Any]:
     """Le mail di tutte le caselle, dalla più recente, una volta sola per casella (la copia
     ancora presente, prima in arrivo poi spam poi cestino). `dal` vale sulla data della
     mail e prende anche le mail ARRIVATE dopo `dal` con una data più vecchia (in_ritardo:
@@ -1063,7 +1068,16 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
     `solo` = id delle caselle che chi chiede può vedere (consentite(); None = tutte);
     vede_trgb=False = chi chiede non ha la posta del locale: niente casella del gestionale.
     senza_pec=True = senza le caselle PEC (la pagina le tiene a parte: «Tutte» non le mescola
-    alle richieste dei clienti); chiedendo una casella per nome la PEC esce comunque."""
+    alle richieste dei clienti); chiedendo una casella per nome la PEC esce comunque.
+    Ogni mail vera porta `scambio` (sigla dello scambio a cui appartiene), `scambio_n` (quante
+    mail ha, se più di una) e `stato` (email_stati_service: valore, auto, perche, nota,
+    riguarda_il, da_riguardare). `stati` = solo quei valori; da_riguardare=True = solo ciò che
+    il giro deve riguardare (da guardare, tocca a me, aspetto loro arrivata alla data);
+    raggruppa=True = una riga per scambio, la mail più recente, con `scambio_altre`."""
+    stati = [s for s in (stati or []) if s]
+    for s in stati:
+        if s not in stati_srv.STATI:
+            raise ValueError(f"stato: «{s}» non esiste ({', '.join(stati_srv.STATI)})")
     init_email_db()
     cfg = config()
     anche_trgb = anche_trgb and vede_trgb
@@ -1148,8 +1162,16 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
         trgb = []
         if anche_trgb and not ids_casella or (vede_trgb and casella and "trgb" in casella.lower()):
             trgb = _da_trgb(conn, soglia, q, limite)
+        quadro = stati_srv.Quadro(conn, set(indirizzi_nostri(cfg)), indir)
     finally:
         conn.close()
+
+    def _con_stato(riga: dict, st: dict) -> dict:
+        riga["scambio"] = st["scambio"]
+        if st.get("n", 0) > 1:
+            riga["scambio_n"] = st["n"]
+        riga["stato"] = {k: v for k, v in st.items() if k not in ("scambio", "n")}
+        return riga
 
     nostri = set(indirizzi_nostri(cfg))
     vere, massive = [], []
@@ -1175,10 +1197,12 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
             continue
         scartata = _scartata(r, (r["casella"], r["message_id"]) in passate)
         gestita = gestite.get((r["casella"], r["message_id"]))
+        st = quadro.di_riga(r["message_id"], scartata=scartata, gestita=bool(gestita), pec_tipo=r["pec_tipo"])
         if solo_da_rispondere and (risposto or scartata or gestita or r["pec_tipo"] in ("ricevuta", "anomalia")
-                                   or r["ruolo"] == "inviata"):
+                                   or r["ruolo"] == "inviata"
+                                   or (not st["auto"] and st["valore"] in ("chiusa", "aspetto_loro"))):
             continue
-        riga = _riga(r, da_dove, anche, risposto, come, in_ritardo)
+        riga = _con_stato(_riga(r, da_dove, anche, risposto, come, in_ritardo), st)
         if r["casella"] in di_chi:
             riga["personale_di"] = di_chi[r["casella"]]
         if r["casella"] in sono_pec:
@@ -1193,8 +1217,28 @@ def elenco(dal: Optional[str] = None, giorni: Optional[int] = None, casella: Opt
     for m in trgb:
         if solo_da_rispondere and (m.get("risposto") or m.get("stato_trgb") == "gestita"):
             continue
+        mid = quadro.mid_trgb.get(m["id"])
+        if mid:
+            _con_stato(m, quadro.di_riga(mid, gestita=m.get("stato_trgb") == "gestita"))
         vere.append(m)
+    if stati:
+        vere = [m for m in vere if (m.get("stato") or {}).get("valore") in stati]
+    if da_riguardare:
+        vere = [m for m in vere if (m.get("stato") or {}).get("da_riguardare")]
     vere.sort(key=lambda m: (m.get("data") or ""), reverse=True)
+    if raggruppa:                           # una riga per scambio: la più recente, le altre contate
+        prime: Dict[str, dict] = {}
+        sciolte = []
+        for m in vere:
+            k = m.get("scambio")
+            if not k:
+                sciolte.append(m)
+            elif k in prime:
+                prime[k]["scambio_altre"] = prime[k].get("scambio_altre", 0) + 1
+            else:
+                prime[k] = m
+                sciolte.append(m)
+        vere = sciolte
     vere = vere[:limite]
     try:                                    # bozza aperta preparata da TRGB/Q per la mail
         from app.services import email_scrittura_service as scr
@@ -1340,6 +1384,15 @@ def leggi(email_id: int, solo: Optional[set] = None, vede_trgb: bool = True) -> 
                         (r["message_id"], r["message_id"]))]
         da_bozze = _risposte_da_bozze(conn, [r["id"]])
         gestita = _gestite(conn, [(r["casella"], r["message_id"])]).get((r["casella"], r["message_id"]))
+        quadro = stati_srv.Quadro(conn, set(indirizzi_nostri(cfg)), indir)
+        radice = quadro.radice(r["message_id"])
+        mids = [e["mid"] for e in quadro.eventi.get(radice, []) if e["mid"]]
+        dello_scambio = []
+        for i in range(0, len(mids), 400):
+            blocco = mids[i:i + 400]
+            dello_scambio += [dict(x) for x in conn.execute(
+                f"SELECT id, casella, ruolo, presente, message_id, data, mittente, mittente_nome, oggetto "
+                f"FROM email_posta WHERE message_id IN ({','.join('?' * len(blocco))})", blocco)]
         inviata = None
         if risposte:
             inviata = {"data": risposte[0]["data"], "casella": next(
@@ -1363,6 +1416,20 @@ def leggi(email_id: int, solo: Optional[set] = None, vede_trgb: bool = True) -> 
         out["casella_pec"] = True
     if gestita:
         out["gestita"] = gestita
+    st = quadro.di_riga(r["message_id"], scartata=sc, gestita=bool(gestita), pec_tipo=r["pec_tipo"])
+    out["scambio"] = st["scambio"]
+    out["stato"] = {k: v for k, v in st.items() if k not in ("scambio", "n")}
+    viste: Dict[str, dict] = {}             # le mail dello scambio, una per Message-ID, solo ciò che si può vedere
+    for x in sorted(dello_scambio, key=lambda x: (x["id"] != r["id"], -x["presente"], PRIORITA_DOVE[x["ruolo"]])):
+        if (solo is None or x["casella"] in solo) and x["message_id"] not in viste:
+            viste[x["message_id"]] = x
+    if len(viste) > 1:
+        out["scambio_mail"] = [
+            {"id": x["id"], "casella": indir.get(x["casella"], x["casella"]), "dove": _dove(x["ruolo"], x["presente"]),
+             "data": x["data"], "mittente": x["mittente"], "mittente_nome": x["mittente_nome"],
+             "oggetto": base.ripara_codifica(x["oggetto"] or ""), "questa": x["id"] == r["id"] or None,
+             "nostra": x["ruolo"] == "inviata" or None}
+            for x in sorted(viste.values(), key=lambda x: x["data"] or "")]
     out["altre_copie"] = copie
     out["risposte_mandate"] = [{k: v for k, v in x.items() if k != "_vista"} for x in risposte if x["_vista"]]
     try:

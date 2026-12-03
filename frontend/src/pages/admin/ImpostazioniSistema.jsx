@@ -1,4 +1,5 @@
-// @version: v1.8 — tab Email: tre tipi di casella alla creazione (comune, personale, PEC), «Elimina» per le caselle mai lette (2026-12-02)
+// @version: v1.9 — tab Email: «Elimina» su tutte le caselle, con conferma che dice quante mail restano in archivio (2026-12-03)
+// v1.8 — tab Email: tre tipi di casella alla creazione (comune, personale, PEC), «Elimina» per le caselle mai lette (2026-12-02)
 // v1.7 — tab Email: caselle personali — «Di chi è» (utente) e «La legge anche Q» su ogni casella (2026-12-02)
 // v1.6 — tab Email: un riquadro solo «📥 Caselle lette dal gestionale» (trgb@ in testa + le altre), via il riquadro «Posta in arrivo» a parte (2026-11-19)
 // v1.5 — tab Email: «📬 Altre caselle del locale» (info@, prenotazioni@, PEC… in sola lettura: server, password cifrata, cartelle, prova, stato per casella) (2026-11-19)
@@ -1401,16 +1402,27 @@ function CaselleLette() {
               <Btn size="sm" variant="secondary" onClick={() => apri(c)} disabled={busy}>Modifica</Btn>
               <Btn size="sm" variant="secondary" onClick={() => prova(c.id)} disabled={busy || c.mancanti?.length > 0}>Prova</Btn>
               <Btn size="sm" variant="secondary" onClick={() => leggiOra(c.id)} disabled={busy || c.mancanti?.length > 0}>Leggi adesso</Btn>
-              {c.mail_lette === 0 && (daEliminare === c.id ? (
-                <>
-                  <span className="text-xs text-neutral-600 ml-auto">Togliere {c.indirizzo} dall'elenco?</span>
-                  <Btn size="sm" variant="danger" onClick={() => elimina(c.id)} disabled={busy}>Sì, elimina</Btn>
-                  <Btn size="sm" variant="ghost" onClick={() => setDaEliminare(null)} disabled={busy}>No</Btn>
-                </>
-              ) : (
+              {daEliminare !== c.id && (
                 <Btn size="sm" variant="ghost" className="ml-auto" onClick={() => setDaEliminare(c.id)} disabled={busy}
-                  title="Non ha mai letto una mail: si può togliere dall'elenco">Elimina</Btn>
-              ))}
+                  title="Toglie la casella dall'elenco: il gestionale smette di leggerla">Elimina</Btn>
+              )}
+            </div>
+            <div>
+              {daEliminare === c.id && (
+                <div className="mt-3 px-3 py-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900">
+                  <p>
+                    Togliere <strong>{c.indirizzo}</strong> dall'elenco? Il gestionale smette di leggerla e sparisce da Posta e da Q.
+                    {c.mail_lette > 0
+                      ? ` Le ${c.mail_lette} mail già lette non si cancellano: restano in archivio, nascoste, e tornano se ricolleghi la stessa casella.`
+                      : " Non ha mai letto una mail."}
+                    {" "}Nella casella vera (Mail, Aruba) non cambia niente.
+                  </p>
+                  <div className="flex gap-2 mt-2">
+                    <Btn size="sm" variant="danger" onClick={() => elimina(c.id)} disabled={busy}>Sì, elimina</Btn>
+                    <Btn size="sm" variant="ghost" onClick={() => setDaEliminare(null)} disabled={busy}>No</Btn>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         ))}

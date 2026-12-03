@@ -1,4 +1,4 @@
-// @version: v1.29 — nella scheda aperta il menù dell'evento nel suo riquadro, separato dalle note (2026-11-29); v1.28 — è anche la vista «Mappa» (soloMappa): sala grande e, accanto, la stessa scheda di Servizio per il tavolo toccato (2026-11-28); v1.27 — sulla mappa ogni tavolo porta persone e ora («4p 19:30») e, sotto, chi viene dopo (2026-11-28); v1.26 — accanto a Pranzo e Cena il totale dei coperti prenotati (2026-11-28); v1.25 — nell'elenco il numero del tavolo in grassetto (2026-11-28); v1.24 — filtri rapidi sopra l'elenco: Tutte · Imminenti (toglie chi è già arrivato) · Al tavolo · Senza tavolo, col conto (2026-11-28); v1.23 — i tavoli uniti per una prenotazione restano separati finché non arriva lei, se prima sono di altri: 1, 2 e 0 col loro nome e il bollino, uniti dalle 21:30 (2026-11-28); v1.22 — nell'avviso TheFork: «Vuoi bloccare le stesse fasce anche su TRGB?» Sì / No (2026-11-27); v1.21 — avviso (non bloccante) quando su TheFork le fasce non sono prenotabili online e in TRGB risultano aperte, o il contrario (2026-11-27); v1.20 — spostando un tavolo che ha un'altra prenotazione abbinata (non ancora andata via) propone di spostarle insieme (2026-11-27); v1.19 — il bollino sui tavoli conta solo chi deve arrivare o è seduto, non chi è già andato via (2026-11-27); v1.18 — «tavolo +» su un altro tavolo quando ne ha già uno: chiede se spostare o unire; tavoli scelti come pastiglie che si tolgono una a una (2026-11-27); v1.17 — «tavolo +» su un tavolo occupato: chiede se sovrapporre o invertire (2026-11-27); v1.16 — numero sul tavolo quando ha più prenotazioni nel turno; ogni tocco passa alla successiva (2026-11-27); v1.15 — senza un orario toccato la mappa mostra tutto il turno, non più «adesso» (2026-11-27); v1.14 — colori secondo la regola del modulo (blu = azione, indaco scuro = scelto) e caselle dello stato da components/GiroStato (2026-11-26); v1.13 — riconferma WhatsApp: ✓ solo se il messaggio è partito davvero, «?» se WhatsApp è stato solo aperto (2026-11-26); v1.12 — azioni della prenotazione su una riga sola, tasti quadrati col disegno (matita, tavolo +, persona, WhatsApp, ⋯) (2026-11-26); v1.11 — tasto «tavolo +»: si assegnano i tavoli a una prenotazione toccandoli sulla mappa (2026-11-26); v1.10 — stato a quattro caselle in una riga (Prenotato · Confermato · Seduto · Libero): si tocca quella dove deve andare, avanti o indietro; le altre azioni sotto, piccole e uguali (2026-11-26); v1.9 — sul telefono gli orari sono un elenco a tendina (i tasti erano inutilizzabili) (2026-11-26); v1.8 — un tasto solo per lo stato che avanza (Prenotato → Confermato → Seduto → libera il tavolo), «↩» per tornare indietro, gli altri cambi in «Altro» (2026-11-26); v1.7 — riepilogo del turno nella riga sopra la sala (la testata resta su una riga) (2026-11-26); v1.6 — tutti i cambi di stato del Planning (stessi bottoni) e riconferma WhatsApp; testata comune del modulo (components/Testata.jsx) (2026-11-26); v1.5 — nell'elenco le stesse etichette del Planning (canale, stelle, segmento, bollino, no-show, allergie, doppione…), nome che apre la scheda cliente, note in riga (2026-11-26); v1.4 — niente barre di scorrimento (orari a colonne uguali, schede sale, elenco), piantina stretta sui tavoli, «tavoli liberi» solo nelle sale aperte (2026-11-26); v1.3 — nell'ingranaggio «Blocca le prenotazioni online» e «Chiudi servizio» (anche su TheFork), con conferma (2026-11-26); v1.2 — ingranaggio «Modifica servizio» (sale aperte, fasce e online, tavoli del turno) e matita per la sala (2026-11-26); v1.1 — stessa larghezza di pagina di Planning e Mappa, elenco a larghezza fissa e sala che non cambia misura; iPad in piedi: sala sopra, elenco sotto (2026-11-26); v1.0 — vista «Servizio»: elenco del turno e sala nella stessa schermata, striscia degli orari per vedere la sala a un'altra ora, due schede sul telefono (2026-11-26)
+// @version: v1.30 — «Sposta» e «Sovrapponi» del tavolo + salvano subito, senza «Assegna» (2026-12-03); v1.29 — nella scheda aperta il menù dell'evento nel suo riquadro, separato dalle note (2026-11-29); v1.28 — è anche la vista «Mappa» (soloMappa): sala grande e, accanto, la stessa scheda di Servizio per il tavolo toccato (2026-11-28); v1.27 — sulla mappa ogni tavolo porta persone e ora («4p 19:30») e, sotto, chi viene dopo (2026-11-28); v1.26 — accanto a Pranzo e Cena il totale dei coperti prenotati (2026-11-28); v1.25 — nell'elenco il numero del tavolo in grassetto (2026-11-28); v1.24 — filtri rapidi sopra l'elenco: Tutte · Imminenti (toglie chi è già arrivato) · Al tavolo · Senza tavolo, col conto (2026-11-28); v1.23 — i tavoli uniti per una prenotazione restano separati finché non arriva lei, se prima sono di altri: 1, 2 e 0 col loro nome e il bollino, uniti dalle 21:30 (2026-11-28); v1.22 — nell'avviso TheFork: «Vuoi bloccare le stesse fasce anche su TRGB?» Sì / No (2026-11-27); v1.21 — avviso (non bloccante) quando su TheFork le fasce non sono prenotabili online e in TRGB risultano aperte, o il contrario (2026-11-27); v1.20 — spostando un tavolo che ha un'altra prenotazione abbinata (non ancora andata via) propone di spostarle insieme (2026-11-27); v1.19 — il bollino sui tavoli conta solo chi deve arrivare o è seduto, non chi è già andato via (2026-11-27); v1.18 — «tavolo +» su un altro tavolo quando ne ha già uno: chiede se spostare o unire; tavoli scelti come pastiglie che si tolgono una a una (2026-11-27); v1.17 — «tavolo +» su un tavolo occupato: chiede se sovrapporre o invertire (2026-11-27); v1.16 — numero sul tavolo quando ha più prenotazioni nel turno; ogni tocco passa alla successiva (2026-11-27); v1.15 — senza un orario toccato la mappa mostra tutto il turno, non più «adesso» (2026-11-27); v1.14 — colori secondo la regola del modulo (blu = azione, indaco scuro = scelto) e caselle dello stato da components/GiroStato (2026-11-26); v1.13 — riconferma WhatsApp: ✓ solo se il messaggio è partito davvero, «?» se WhatsApp è stato solo aperto (2026-11-26); v1.12 — azioni della prenotazione su una riga sola, tasti quadrati col disegno (matita, tavolo +, persona, WhatsApp, ⋯) (2026-11-26); v1.11 — tasto «tavolo +»: si assegnano i tavoli a una prenotazione toccandoli sulla mappa (2026-11-26); v1.10 — stato a quattro caselle in una riga (Prenotato · Confermato · Seduto · Libero): si tocca quella dove deve andare, avanti o indietro; le altre azioni sotto, piccole e uguali (2026-11-26); v1.9 — sul telefono gli orari sono un elenco a tendina (i tasti erano inutilizzabili) (2026-11-26); v1.8 — un tasto solo per lo stato che avanza (Prenotato → Confermato → Seduto → libera il tavolo), «↩» per tornare indietro, gli altri cambi in «Altro» (2026-11-26); v1.7 — riepilogo del turno nella riga sopra la sala (la testata resta su una riga) (2026-11-26); v1.6 — tutti i cambi di stato del Planning (stessi bottoni) e riconferma WhatsApp; testata comune del modulo (components/Testata.jsx) (2026-11-26); v1.5 — nell'elenco le stesse etichette del Planning (canale, stelle, segmento, bollino, no-show, allergie, doppione…), nome che apre la scheda cliente, note in riga (2026-11-26); v1.4 — niente barre di scorrimento (orari a colonne uguali, schede sale, elenco), piantina stretta sui tavoli, «tavoli liberi» solo nelle sale aperte (2026-11-26); v1.3 — nell'ingranaggio «Blocca le prenotazioni online» e «Chiudi servizio» (anche su TheFork), con conferma (2026-11-26); v1.2 — ingranaggio «Modifica servizio» (sale aperte, fasce e online, tavoli del turno) e matita per la sala (2026-11-26); v1.1 — stessa larghezza di pagina di Planning e Mappa, elenco a larghezza fissa e sala che non cambia misura; iPad in piedi: sala sopra, elenco sotto (2026-11-26); v1.0 — vista «Servizio»: elenco del turno e sala nella stessa schermata, striscia degli orari per vedere la sala a un'altra ora, due schede sul telefono (2026-11-26)
 // Modulo: prenotazioni
 // Idea presa da TheFork Manager (Marco 2026-11-26: «il mix tra prenotazioni e tavoli è una visual molto utile»).
 // Non sostituisce Planning né Mappa Tavoli: è una terza vista, da provare in servizio.
@@ -400,14 +400,19 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
       ? { ...a, nomi: a.nomi.filter((n) => !nomi.includes(n)) }
       : { ...a, nomi: [...a.nomi, ...nomi.filter((n) => !a.nomi.includes(n))] }));
   };
-  const spostaQui = () => { setAssegno((a) => (!a ? a : { ...a, nomi: [...sposto.nomi] })); setSposto(null); };
+  // «Sposta» è una scelta già completa: si salva subito, senza passare da «Assegna» (Marco 2026-12-03).
+  // «Unisci» no: dopo si possono toccare altri tavoli, quindi lì «Assegna» resta.
+  const spostaQui = () => { const nomi = [...sposto.nomi]; setAssegno((a) => (!a ? a : { ...a, nomi })); setSposto(null); salvaAssegno(undefined, nomi); };
   const unisciQui = () => { setAssegno((a) => (!a ? a : { ...a, unisci: true, nomi: [...a.nomi, ...sposto.nomi.filter((n) => !a.nomi.includes(n))] })); setSposto(null); };
   const togliDaAssegno = (n) => setAssegno((a) => (!a ? a : { ...a, nomi: a.nomi.filter((x) => x !== n) }));
   // Sovrapponi: va sul tavolo dell'altro. Se aveva già un tavolo lo lascia (è uno spostamento), a meno che stia unendo.
   const sovrapponi = () => {
     const nomi = conflitto.nomi;
+    const unisce = !!assegno?.unisci;
     setAssegno((a) => (!a ? a : { ...a, nomi: a.unisci ? [...a.nomi, ...nomi.filter((n) => !a.nomi.includes(n))] : [...nomi] }));
     setConflitto(null);
+    // Come «Sposta»: se non sta unendo la scelta è completa e si salva subito (Marco 2026-12-03).
+    if (!unisce) salvaAssegno(undefined, [...nomi]);
   };
   // Inverti: chi sto sistemando prende i tavoli dell'altro, l'altro prende i suoi di prima (o resta senza). Si salva subito.
   const inverti = async () => {
@@ -429,10 +434,10 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
   const postiAssegno = assegno ? tuttiTavoli.filter((t) => nomiDelTavolo(t).every((n) => assegno.nomi.includes(n))).reduce((tot, t) => tot + (t.posti_max || 0), 0) : 0;
   // Chi condivide con questa prenotazione un tavolo che sto lasciando (doppio turno: finita la prima, il tavolo
   // passa alla seconda). Chi è già andato via non c'è: il suo tavolo resta quello, per lo storico e la consumazione.
-  const abbinateAlloSpostamento = () => {
+  const abbinateAlloSpostamento = (scelti = assegno?.nomi) => {
     if (!assegno || !inAssegno) return [];
-    const lasciati = nomiTavolo(inAssegno.tavolo).filter((n) => !assegno.nomi.includes(n));
-    if (!lasciati.length || !assegno.nomi.length) return [];
+    const lasciati = nomiTavolo(inAssegno.tavolo).filter((n) => !scelti.includes(n));
+    if (!lasciati.length || !scelti.length) return [];
     const viste = new Map();
     for (const n of lasciati) for (const x of tutteSul[n] || []) if (x.id !== inAssegno.id) viste.set(x.id, x);
     return [...viste.values()];
@@ -442,13 +447,14 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || "Tavolo non assegnato"); }
   };
   // conAbbinate: undefined = prima volta (se ci sono abbinate si chiede), true = sposta anche loro, false = solo questa
-  const salvaAssegno = async (conAbbinate) => {
+  // scelti: i tavoli da salvare quando la scelta è appena stata fatta («Sposta», «Sovrapponi») e lo stato non è ancora aggiornato
+  const salvaAssegno = async (conAbbinate, scelti = assegno?.nomi) => {
     if (!assegno || !inAssegno) { setAssegno(null); return; }
-    const abbinate = abbinateAlloSpostamento();
+    const abbinate = abbinateAlloSpostamento(scelti);
     if (abbinate.length && conAbbinate === undefined) { setSeguono(abbinate); return; }
-    const tavolo = assegno.nomi.join("+");
-    const lasciati = nomiTavolo(inAssegno.tavolo).filter((n) => !assegno.nomi.includes(n));
-    const nuovi = assegno.nomi.filter((n) => !nomiTavolo(inAssegno.tavolo).includes(n));
+    const tavolo = scelti.join("+");
+    const lasciati = nomiTavolo(inAssegno.tavolo).filter((n) => !scelti.includes(n));
+    const nuovi = scelti.filter((n) => !nomiTavolo(inAssegno.tavolo).includes(n));
     setSeguono(null);
     setLavoro(true);
     try {
@@ -460,7 +466,7 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
           await mettiTavolo(x.id, [...suoi, ...nuovi.filter((n) => !suoi.includes(n))].join("+"));
         }
       }
-      flash("ok", (tavolo ? `${nomeDi(inAssegno)}: tavolo ${assegno.nomi.join(" + ")}` : `${nomeDi(inAssegno)}: senza tavolo`)
+      flash("ok", (tavolo ? `${nomeDi(inAssegno)}: tavolo ${scelti.join(" + ")}` : `${nomeDi(inAssegno)}: senza tavolo`)
         + (conAbbinate === true ? ` · con ${abbinate.map(nomeDi).join(", ")}` : ""));
       setAssegno(null);
     } catch (e) { flash("err", e.message || "Errore di connessione"); }
@@ -879,16 +885,13 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
             </div>
             <button type="button" onClick={spostaQui} className="text-left px-3 py-2.5 min-h-[56px] rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50">
               <span className="block text-[15px] font-bold text-neutral-900">Sposta al {sposto.nome}</span>
-              <span className="block text-sm text-neutral-600">Lascia il {assegno.nomi.join(" + ")} e va al {sposto.nome}.</span>
+              <span className="block text-sm text-neutral-600">Lascia il {assegno.nomi.join(" + ")} e va al {sposto.nome}. Si salva subito.</span>
             </button>
             <button type="button" onClick={unisciQui} className="text-left px-3 py-2.5 min-h-[56px] rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50">
               <span className="block text-[15px] font-bold text-neutral-900">Unisci: {[...assegno.nomi, ...sposto.nomi.filter((n) => !assegno.nomi.includes(n))].join(" + ")}</span>
-              <span className="block text-sm text-neutral-600">Tiene tutti i tavoli insieme, per una tavolata.</span>
+              <span className="block text-sm text-neutral-600">Tiene tutti i tavoli insieme, per una tavolata. Poi premi «Assegna».</span>
             </button>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-neutral-500">Poi premi «Assegna» per salvare.</span>
-              <button type="button" onClick={() => setSposto(null)} className="px-4 min-h-[44px] rounded-lg text-sm font-semibold text-neutral-700 hover:bg-neutral-100">Annulla</button>
-            </div>
+            <button type="button" onClick={() => setSposto(null)} className="self-end px-4 min-h-[44px] rounded-lg text-sm font-semibold text-neutral-700 hover:bg-neutral-100">Annulla</button>
           </div>
         </div>
       )}
@@ -901,7 +904,7 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
             </div>
             <button type="button" disabled={lavoro} onClick={sovrapponi} className="text-left px-3 py-2.5 min-h-[56px] rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-50">
               <span className="block text-[15px] font-bold text-neutral-900">Sovrapponi</span>
-              <span className="block text-sm text-neutral-600">Tutti e due sul {conflitto.nome} (per esempio uno dopo l'altro){assegno.nomi.length && !assegno.unisci ? `: lascia il ${assegno.nomi.join(" + ")}` : ""}. Poi premi «Assegna».</span>
+              <span className="block text-sm text-neutral-600">Tutti e due sul {conflitto.nome} (per esempio uno dopo l'altro){assegno.nomi.length && !assegno.unisci ? `: lascia il ${assegno.nomi.join(" + ")}` : ""}. {assegno.unisci ? "Poi premi «Assegna»." : "Si salva subito."}</span>
             </button>
             <button type="button" disabled={lavoro} onClick={inverti} className="text-left px-3 py-2.5 min-h-[56px] rounded-lg border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-50">
               <span className="block text-[15px] font-bold text-neutral-900">Inverti</span>

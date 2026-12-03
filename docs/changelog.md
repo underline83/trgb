@@ -3,6 +3,46 @@
 
 ---
 
+## 2026-12-03 — Clienti 3.58 / sistema 6.27 (mig 263) / connettore 1.29: stato degli scambi di posta `[core]`
+Marco: «la cosa migliore è tenerlo direttamente sul VPS, nella pagina Posta, con degli "stati" per le singole email, così le riguarda, e se hanno degli stati che vanno riguardati li riguarda». E sullo scambio: «se riusciamo a raggrupparle sarebbe una grande cosa».
+Contesto: il giro della posta teneva la sua memoria in `STATO_APERTI.md` sul Mac (a Mac spento restava senza memoria, e per metà ricopiava cose che TRGB sa già). Studio delle caselle del 3/12 in `01_osteria_tre_gobbi/…/Mail/giro/STUDIO_CASELLE_2026-12-03.md`.
+
+### Aggiunto
+- **Stato dello scambio**: `da_guardare` (nessuno l'ha valutata: è l'assenza di una riga), `tocca_a_me`, `aspetto_loro` (con `riguarda_il`), `chiusa`, più una `nota` di una riga. Gli stessi tre stati delle pratiche.
+- **Lo stato vale per lo scambio**, non per la mail: le mail legate da In-Reply-To/References (risalendo fino alla radice) hanno una riga sola, anche fra caselle diverse e con la casella del gestionale. Una mail senza header di risposta è uno scambio a sé (non si indovina dall'oggetto).
+- **Quello che TRGB sa lo mette da solo**, senza scrivere niente (si calcola a ogni lettura): dopo l'ultimo stato messo a mano, una mail loro riporta lo scambio a «tocca a me» («ha riscritto il…»), una mail nostra o una bozza inviata lo porta ad «aspetto loro» («risposta partita il…»). Senza stato a mano: ultima mail nostra → «aspetto loro»; messa da parte da Marco, «✓ gestita» o ricevuta PEC → «chiusa»; altrimenti «da guardare».
+- Una mail «nostra» arrivata alla sua stessa casella senza rispondere a niente (phishing col mittente falsificato) **non** conta come nostra risposta per lo stato.
+- Pagina Posta (`ClientiPosta.jsx` 1.10): chip di stato e nota sulle righe, «🧵 N mail», filtro per stato, «Per scambio» (una riga per scambio, acceso di default), nella mail aperta l'elenco delle mail dello scambio e il riquadro «Stato dello scambio».
+- API: `POST /email/posta/{id}/stato` (`stato`, `nota`, `riguarda_il`, `fonte`), `GET /email/posta` con `stato`, `da_riguardare`, `raggruppa`; ogni mail vera porta `scambio`, `scambio_n`, `stato`; `GET /email/posta/{id}` porta `scambio_mail`.
+- Connettore 1.29: `posta_stato` (tocca_a_me/aspetto_loro li mette Q nel giro; `chiusa` e `da_guardare` solo dopo il sì di Marco), `posta_elenco` con `stato`, `da_riguardare`, `raggruppa`.
+- `email_stati_service.py` 1.0 (nuovo), tabella `email_posta_stati` (mig 263, creata anche al boot), `tests/test_email_stati.py` (11 prove).
+
+### Cambiato
+- `solo_da_rispondere` salta anche gli scambi che qualcuno ha messo a mano in «chiusa» o «aspetto loro». «✓ Gestita» resta com'è.
+
+### Da sapere
+- Provati: i service (`test_email_stati`, `test_email_caselle`, `test_email_in`, `test_email_scrittura`) e la sintassi di router, connettore e pagina. **Non provati dal vivo**: le rotte, lo strumento del connettore e la pagina (qui non girano FastAPI né il browser sul codice nuovo).
+- Restano fuori (proposte, nello studio): nella PEC niente «newsletter»; classe «transazionali» per banche/enti/utenze; segnaposto `numero@tregobbi.it`; stato anche sulle righe di trgb@ nella pagina (il calcolo c'è già).
+
+## 2026-12-03 — Clienti 3.57: «Elimina» su tutte le caselle di posta `[core]`
+Marco: «metti a tutte la possibilità di essere eliminata, no?»
+
+### Cambiato
+- Impostazioni › Email: «Elimina» c'è su ogni casella, non più solo su quelle mai lette. La casella esce dall'elenco, TRGB smette di leggerla, sparisce da Posta e dal connettore. **Non cancella niente**: le mail già lette restano in `email_posta`, nascoste (la casella non è più fra quelle consentite a nessuno); ricollegando lo stesso indirizzo tornano e la lettura riprende da dov'era. Sul server di posta non cambia niente. La conferma dice quante mail restano in archivio.
+- `email_caselle_service.elimina_casella` 1.9 (via il rifiuto), `DELETE /email/caselle/{id}` torna `mail_in_archivio`.
+
+### Note
+- Scelta di Claude, da confermare con Marco: tenere le mail in archivio invece di cancellarle (si torna indietro ricollegando). Le bozze aperte di una casella eliminata non si mandano più da TRGB.
+- `tests/test_email_caselle.py` 27/27 (elimina e ricollega). Non provato nel browser.
+
+## 2026-12-03 — Prenotazioni 2.77: «Sposta» salva subito, senza «Assegna» `[core]`
+Marco: «quando sposto un tavolo, perché oltre a cliccare su sposta devo confermare con assegna?». Il secondo tocco c'era perché il «tavolo +» è una modalità di scelta (più tavoli, togli, unisci) che si chiude con «Assegna»; ma «Sposta» è già una scelta completa.
+
+### Cambiato
+- `PrenotazioniServizio.jsx` 1.30 — nel riquadro «X è già al N»: **«Sposta al M» salva subito**. Nel riquadro «Il tavolo è di Y»: **«Sovrapponi» salva subito** se non si sta unendo. «Unisci» e la scelta di più tavoli passano ancora da «Assegna». Se sul tavolo che si lascia c'è una prenotazione abbinata, la domanda «sposto anche lei?» compare come prima. Nessuna modifica al backend.
+
+---
+
 ## 2026-12-03 — T.2b: la build statica dava pagina bianca, corretta `[core]`
 Dalle 20:32 del 2/12 (passaggio al frontend statico) `app.tregobbi.it` e `prenota.tregobbi.it` davano **pagina bianca**: Marco se n'è accorto all'1:18 («non vedo la pagina di login»). Ha scelto di non tornare a Vite: «correggi e riuppiamo».
 
