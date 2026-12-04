@@ -1,5 +1,5 @@
 // FILE: frontend/src/pages/dipendenti/DipendentiAnagrafica.jsx
-// @version: v2.9 — campo Paese dell'indirizzo letto, mostrato e salvato (prima si cancellava a ogni salvataggio, 2026-11-06)
+// @version: v2.10 — ruolo «Cucina - Lavapiatti»; un ruolo salvato fuori elenco non blocca più il salvataggio (2026-12-04); v2.9 — campo Paese dell'indirizzo letto, mostrato e salvato (prima si cancellava a ogni salvataggio, 2026-11-06)
 // v2.8-mattoni — M.I primitives (Btn) su CTA header, form submit, upload docs
 //  - Codice opzionale (placeholder "Auto"): se vuoto, lo genera il backend (DIPNNN)
 //  - Nuovo campo Nickname: appare nelle stampe turno al posto del nome anagrafico
@@ -12,7 +12,7 @@ import { Btn } from "../../components/ui";
 
 const RUOLI = [
   "Sala - Cameriere", "Sala - Chef de Rang", "Sala - Sommelier",
-  "Cucina - Chef", "Cucina - Sous Chef", "Cucina - Commis",
+  "Cucina - Chef", "Cucina - Sous Chef", "Cucina - Commis", "Cucina - Lavapiatti",
   "Bar - Barista", "Altro",
 ];
 
@@ -451,6 +451,11 @@ export default function DipendentiAnagrafica() {
                       <select value={form.ruolo} onChange={e => handleChange("ruolo", e.target.value)}
                         className="w-full px-3 py-2 border border-neutral-200 rounded-lg text-sm bg-white" required>
                         <option value="">Seleziona...</option>
+                        {/* Ruolo salvato che non è nell'elenco (es. «lavapiatti» scritto a mano): resta
+                            selezionabile, altrimenti il campo obbligatorio bloccava il salvataggio di tutta la scheda. */}
+                        {form.ruolo && !RUOLI.includes(form.ruolo) && (
+                          <option value={form.ruolo}>{form.ruolo}</option>
+                        )}
                         {RUOLI.map(r => <option key={r} value={r}>{r}</option>)}
                       </select>
                     </div>

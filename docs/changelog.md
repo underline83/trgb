@@ -3,6 +3,18 @@
 
 ---
 
+## 2026-12-04 — Dipendenti 2.49: Anagrafica, ruolo fuori elenco `[core]`
+Trovato spostando Uddin nel reparto nuovo «Lavapiatti»: la sua scheda non si salvava.
+
+### Corretto
+- `DipendentiAnagrafica.jsx` 2.10: il campo Ruolo è obbligatorio e l'elenco è fisso; chi aveva un ruolo scritto in altro modo (Uddin: «lavapiatti») vedeva «Seleziona...» e il browser bloccava il salvataggio di tutta la scheda. Ora il ruolo salvato resta fra le scelte.
+
+### Aggiunto
+- Ruolo «Cucina - Lavapiatti» nell'elenco.
+
+### Da sapere
+- Reparto **«Lavapiatti»** creato il 4/12 da Impostazioni › Reparti (12–15 / 19–23, pause 30+30): è un dato, non codice. Scelto al posto di una quinta colonna nel foglio Cucina. Idea rimasta aperta: striscia «Lavapiatti» in sola lettura sotto il foglio Cucina.
+
 ## 2026-12-04 — Prenotazioni 2.79: TheFork, giro veloce ogni 2 minuti `[core]`
 Marco (4/12), su una differenza vista sul 7 dicembre: «sono rischiosi 15 minuti». Gli avvisi diretti di TheFork (webhook) non arrivano dal 16/10: tutto entra dal recupero automatico, quindi una prenotazione nuova poteva restare fuori da TRGB fino a un quarto d'ora.
 

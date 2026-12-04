@@ -489,6 +489,9 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   dipendenti: {
+    // 2.49 (2026-12-04): Anagrafica — la scheda di chi ha un ruolo scritto fuori elenco (Uddin: «lavapiatti») non si
+    //   poteva salvare («Seleziona un elemento nell'elenco»): il ruolo salvato resta fra le scelte; aggiunto
+    //   «Cucina - Lavapiatti». Reparto «Lavapiatti» creato da Impostazioni (dato, non codice). Nessuna migrazione.
     // 2.48 (2026-12-04): Turni › «Ore del mese» — griglia dipendenti × giorni con le ore nette, correzione di ogni
     //   cella (orari, turno non fatto, turno in più, assenza, nota) in bozza; export PDF (A4 orizzontale) ed Excel
     //   (Riepilogo, Calendario, Dettaglio) per lo studio paghe. L'export rende il mese ufficiale e porta le correzioni
@@ -545,7 +548,7 @@ const MODULE_VERSIONS = {
     // 2.43 (2026-11-05): calendario .ics — chi lavora in più reparti (Marco:
     //   cucina e sala) ha un abbonamento per reparto (?reparto=CUCINA/SALA), così
     //   sul telefono sono due calendari di due colori. Ferie/permessi nel principale.
-    version: "2.48",
+    version: "2.49",
     label: "Dipendenti",
     status: "stabile",
     color: "green",
