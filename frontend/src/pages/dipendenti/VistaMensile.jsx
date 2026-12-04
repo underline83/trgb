@@ -15,6 +15,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE, apiFetch } from "../../config/api";
+import { isTurniWriterRole } from "../../utils/authHelpers";
 import DipendentiNav from "./DipendentiNav";
 import { Btn } from "../../components/ui";
 
@@ -264,6 +265,14 @@ export default function VistaMensile() {
                   title="Timeline per singolo dipendente su 4/8/12 settimane">
                   Per dipendente
                 </button>
+                {isTurniWriterRole(localStorage.getItem("role") || "") && (
+                  <button
+                    onClick={() => navigate("/dipendenti/turni/ore-mese")}
+                    className="min-h-[38px] px-4 rounded-md text-sm font-medium text-neutral-600 hover:text-neutral-900 hover:bg-white/60"
+                    title="Ore lavorate del mese: correzioni ed export per lo studio paghe">
+                    Ore del mese
+                  </button>
+                )}
               </div>
             </div>
 

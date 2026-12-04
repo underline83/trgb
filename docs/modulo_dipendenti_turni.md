@@ -643,3 +643,43 @@ reparto della persona, il turno resta dove stava. Chi ha un solo reparto non per
 
 Le pause staff (`pausa_pranzo_min`, `pausa_cena_min`) sono sempre quelle del reparto **del foglio**:
 chi lavora in due reparti ha le ore nette calcolate con le pause giuste in ciascuno.
+
+---
+
+## 8. Ore del mese (mig 264, 2026-12-04)
+
+**A cosa serve:** dare allo studio paghe le ore lavorate del mese in PDF ed Excel. I turni sono
+programmati e non tornano con le ore vere: qui si sistemano prima di esportare. Niente tracciato
+TeamSystem (RILPRE / OREPAGG): deciso da Marco il 4/12/2026, «poi si arrangeranno loro».
+
+**Regola (Marco, 4/12/2026):**
+1. Le correzioni restano in **bozza**: turni veri, foglio settimana e costi non cambiano.
+2. Il mese **diventa ufficiale quando viene esportato** (PDF o Excel): le bozze vanno sui turni veri.
+3. Dopo, ogni correzione fatta qui va **subito** sul turno vero.
+4. «Torna al programmato» funziona sempre, cella per cella.
+
+**Conteggio:** ore nette con `turni_service.calcola_ore_nette_giorno` e le pause del reparto
+principale del dipendente. FERIE e MALATTIA = 0 ore anche con un turno segnato; PERMESSO conta i
+turni fatti. OPZIONALE e ANNULLATO non contano. Domeniche + festivi (`dipendenti_settings.
+ore_mese_festivi_fissi`, MM-GG separati da virgola; Pasquetta calcolata; il patrono si aggiunge lì).
+
+**Tabelle:** `turni_ore_mese` (anno, mese, ufficiale_il/da, ultimo export) ·
+`turni_ore_mese_correzioni` (una riga per dipendente × giorno: `righe_json` = la giornata come deve
+risultare, `assenza_tipo`, `note`, `originale_json` = fotografia prima di applicare, `applicata_il`).
+Un turno aggiunto da qui ha `origine='ORE_MESE'` e `origine_ref_id` = id della correzione.
+
+**Endpoint** (`app/routers/turni_ore_mese_router.py`, tutti admin):
+
+| Metodo | Endpoint | Funzione |
+|--------|----------|----------|
+| GET | `/turni/ore-mese/?anno=&mese=` | griglia (senza parametri: il mese scorso) |
+| PUT | `/turni/ore-mese/cella` | salva la correzione — body `{dipendente_id, data, righe:[{turno_id|null, servizio, ora_inizio, ora_fine, lavorato}], assenza_tipo, note}` |
+| DELETE | `/turni/ore-mese/cella?dipendente_id=&data=` | torna al programmato |
+| POST | `/turni/ore-mese/esporta?anno=&mese=&formato=pdf|xlsx` | ufficializza + file |
+
+**File:** `turni_ore_mese_service.py` (logica), `turni_ore_mese_export.py` (PDF WeasyPrint inline in
+attesa di M.B, Excel openpyxl), `frontend/src/pages/dipendenti/OreDelMese.jsx`, test
+`tests/test_turni_ore_mese.py`.
+
+**Non fatto:** schermata per i festivi/patrono; «assunti e cessati nel mese» (`dipendenti_contratti`
+è vuota); netti nel file (restano nella mail allo studio); blocco dell'export di un mese non finito.

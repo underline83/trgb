@@ -3,6 +3,26 @@
 
 ---
 
+## 2026-12-04 — Dipendenti 2.48 / sistema 6.28 (mig 264): «Ore del mese» ed export per lo studio paghe `[core]`
+Marco (4/12): per dare gli orari allo studio paghe non vuole un tracciato TeamSystem (RILPRE / OREPAGG esistono, ma la specifica non è pubblica e servono i codici dello studio): «un PDF e un Excel il più utili possibile, poi si arrangeranno loro». I turni in TRGB sono programmati e non tornano con le ore vere: serve una schermata dove sistemarle, e il mese «diventa ufficiale quando viene esportato».
+
+### Aggiunto
+- **Dipendenti › Turni › «Ore del mese»** (`/dipendenti/turni/ore-mese`, quarto pulsante accanto a Settimana / Mese / Per dipendente, solo admin): griglia dipendenti × giorni con le ore nette (stessa regola della pausa del foglio settimana), fissi e a chiamata separati, totali di giorni, ore, ore di domenica/festivo, ferie/malattia/permesso.
+- **Correzione di una cella**: entrata e uscita, turno non fatto, turno in più (pranzo o cena), assenza, nota. Finché il mese è in bozza resta in `turni_ore_mese_correzioni` e i turni veri non cambiano.
+- **Export PDF ed Excel** (`POST /turni/ore-mese/esporta`): PDF A4 orizzontale a griglia; Excel con tre fogli (Riepilogo, Calendario, Dettaglio con entrate e uscite giorno per giorno). **L'export rende il mese ufficiale**: le correzioni in bozza vanno sui turni veri (orari, turno annullato, turno nuovo con origine `ORE_MESE`, assenza). Da lì ogni correzione va subito sul turno vero.
+- **«Torna al programmato»** per cella: in bozza butta la correzione; dopo l'ufficiale rimette turni e assenza com'erano (fotografia in `originale_json`).
+- Mig 264: `turni_ore_mese`, `turni_ore_mese_correzioni`, impostazione `ore_mese_festivi_fissi` (festività nazionali a data fissa, 4 ottobre compreso; Pasquetta calcolata).
+- Test `tests/test_turni_ore_mese.py` (giro completo su copia del DB: bozza → export → correzione → ripristino identico all'originale).
+
+### Cambiato
+- `_trova_o_crea_tipo_default` spostata da `turni_router.py` a `turni_service.trova_o_crea_tipo_default` (serve anche a «Ore del mese»); il router delega.
+
+### Da sapere
+- FERIE e MALATTIA valgono 0 ore anche se quel giorno c'è un turno; PERMESSO conta le ore dei turni fatti.
+- Il patrono del comune non è nei festivi: si aggiunge a mano in `dipendenti_settings.ore_mese_festivi_fissi` (non c'è ancora una schermata).
+- «Assunti e cessati nel mese» non c'è nel PDF: `dipendenti_contratti` è vuota.
+- Il PDF è stato provato fuori dal Mac con WeasyPrint su dati veri di novembre (nomi coperti); l'endpoint dal vivo non è ancora stato provato.
+
 ## 2026-12-03 — Clienti 3.60 / connettore 1.30: nomi degli stati della posta `[core]`
 Marco (3/12 sera): «allora mettiamo "Risposta" "Da Rispondere" "Gestita"», e per la mail che nessuno ha valutato «metti nuova».
 

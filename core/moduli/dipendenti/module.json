@@ -10,6 +10,7 @@
     "dipendenti",
     "reparti",
     "turni_router",
+    "turni_ore_mese_router",
     "candidati_router"
   ],
   "endpoint_prefix": [
@@ -27,6 +28,8 @@
     "turni_tipi",
     "turni_calendario",
     "turni_template_*",
+    "turni_ore_mese",
+    "turni_ore_mese_correzioni",
     "reparti",
     "dipendenti_candidati"
   ],

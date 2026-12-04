@@ -50,6 +50,7 @@ from app.routers import fe_proforme_router
 from app.routers.dipendenti import router as dipendenti_router
 from app.routers.reparti import router as reparti_router
 from app.routers.turni_router import router as turni_router
+from app.routers.turni_ore_mese_router import router as turni_ore_mese_router  # Ore del mese (mig 264, 2026-12-04)
 from app.routers.intermittenti_router import router as intermittenti_router
 from app.routers.candidati_router import router as candidati_router  # Candidati (mig 188, 2026-10-16)
 from app.routers.email_router import router as email_router
@@ -769,6 +770,7 @@ _mount("candidati_router", candidati_router)
 _mount("dipendenti", dipendenti_router)
 _mount("reparti", reparti_router)
 _mount("turni_router", turni_router)
+_mount("turni_ore_mese_router", turni_ore_mese_router)
 _mount("intermittenti_router", intermittenti_router)
 _mount("email_router", email_router)
 if module_loader.is_router_active("email_router"):

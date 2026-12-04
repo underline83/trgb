@@ -102,6 +102,7 @@ const DipendentiAnagrafica = lazy(() => import("./pages/dipendenti/DipendentiAna
 const DipendentiTurni = lazy(() => import("./pages/dipendenti/DipendentiTurni"));
 const FoglioSettimana = lazy(() => import("./pages/dipendenti/FoglioSettimana"));
 const VistaMensile = lazy(() => import("./pages/dipendenti/VistaMensile"));
+const OreDelMese = lazy(() => import("./pages/dipendenti/OreDelMese"));
 const PerDipendente = lazy(() => import("./pages/dipendenti/PerDipendente"));
 const MieiTurni = lazy(() => import("./pages/dipendenti/MieiTurni"));
 const MieBustePaga = lazy(() => import("./pages/dipendenti/MieBustePaga"));
@@ -559,6 +560,8 @@ export default function App() {
         <Route path="/dipendenti/turni" element={<ProtectedRoute module="dipendenti" sub="turni"><FoglioSettimana /></ProtectedRoute>} />
         <Route path="/dipendenti/intermittenti" element={<ProtectedRoute module="dipendenti" sub="impostazioni"><Intermittenti /></ProtectedRoute>} />
         <Route path="/dipendenti/turni/mese" element={<ProtectedRoute module="dipendenti" sub="turni"><VistaMensile /></ProtectedRoute>} />
+        {/* Ore del mese: la pagina è per admin (il backend risponde 403 agli altri) */}
+        <Route path="/dipendenti/turni/ore-mese" element={<ProtectedRoute module="dipendenti" sub="turni"><OreDelMese /></ProtectedRoute>} />
         <Route path="/dipendenti/turni/dipendente" element={<ProtectedRoute module="dipendenti" sub="turni"><PerDipendente /></ProtectedRoute>} />
         {/* turni-legacy: vecchio editor calendario, non linkato da nessun menu.
             Va ad "impostazioni" (admin) e non a "turni": è un editor a tutti gli

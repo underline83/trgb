@@ -603,7 +603,7 @@ Sezione storica/piano qui sotto preservata per riferimento.
 | D.2 | Calendario turni drag&drop (M.E) | M | ALTA | Mattone M.E esistente |
 | D.3 | Template WA personalizzabile buste paga (migrare a M.C) | S | MEDIA | |
 | D.4 | Allegato PDF reale via URL firmato (M.B) | M | MEDIA | |
-| D.5 | Presenze griglia mensile + totali (v2.3) | M | MEDIA | |
+| D.5 | Presenze griglia mensile + totali (v2.3) | M | ✅ FATTO 2026-12-04 (da pushare) come «Ore del mese» | Turni › Ore del mese: correzioni in bozza, export PDF/Excel per lo studio paghe che rende il mese ufficiale. Mig 264, dipendenti 2.48. Vedi `modulo_dipendenti_turni.md` §8 |
 | D.6 | Dashboard costi + incidenza % ricavi (v2.4) | M | MEDIA | Cross-modulo K (vendite) |
 | D.7 | Costo orario + analisi produttività (€/ora) | S | MEDIA | Dati pronti |
 | D.8 | Calendario richieste ferie (dipendente → admin approva) | M | MEDIA | Cross D.5 |

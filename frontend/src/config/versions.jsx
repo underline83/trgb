@@ -489,6 +489,11 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   dipendenti: {
+    // 2.48 (2026-12-04): Turni › «Ore del mese» — griglia dipendenti × giorni con le ore nette, correzione di ogni
+    //   cella (orari, turno non fatto, turno in più, assenza, nota) in bozza; export PDF (A4 orizzontale) ed Excel
+    //   (Riepilogo, Calendario, Dettaglio) per lo studio paghe. L'export rende il mese ufficiale e porta le correzioni
+    //   sui turni veri; dopo, ogni correzione va subito sul turno. «Torna al programmato» cella per cella. Solo admin.
+    //   turni_ore_mese_service/export/router 1.0, OreDelMese.jsx 1.0. Mig 264 (sistema 6.28).
     // 2.47 (2026-11-20): Turni — accanto a ogni giorno del foglio settimana i coperti previsti a pranzo e a cena
     //   (☀️ ~12 · 🌙 ~19, forbice e prenotati passando sopra; giorni passati = coperti fatti), totale settimana sotto il
     //   reparto. Solo chi scrive i turni. GET /turni/previsione-coperti, servizio platform previsione_coperti.py.
@@ -540,7 +545,7 @@ const MODULE_VERSIONS = {
     // 2.43 (2026-11-05): calendario .ics — chi lavora in più reparti (Marco:
     //   cucina e sala) ha un abbonamento per reparto (?reparto=CUCINA/SALA), così
     //   sul telefono sono due calendari di due colori. Ferie/permessi nel principale.
-    version: "2.47",
+    version: "2.48",
     label: "Dipendenti",
     status: "stabile",
     color: "green",
@@ -1204,6 +1209,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.28 (2026-12-04): mig 264 — turni_ore_mese + turni_ore_mese_correzioni («Ore del mese» per lo studio paghe) e festivi in dipendenti_settings.
     // 6.27 (2026-12-03): mig 263 — email_posta_stati (stato degli scambi di posta: da guardare / tocca a me / aspetto loro / chiusa).
     // 6.26 (2026-12-02): mig 262 — email_posta_gestite («✓ Gestita» sulle mail delle altre caselle); sotto-modulo nuovo clienti/posta_pec.
     // 6.25 (2026-12-02): sotto-modulo nuovo clienti/posta_mia («Posta · casella personale») — caselle di posta legate a un utente. Nessuna migrazione.
@@ -1409,7 +1415,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.27",
+    version: "6.28",
     label: "Sistema",
     status: "stabile",
     color: "green",

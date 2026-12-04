@@ -144,40 +144,10 @@ def _trova_o_crea_tipo_default(
     ora_inizio: str,
     ora_fine: str,
 ) -> int:
-    """Trova (o crea) un turno_tipo compatibile con reparto+servizio.
-
-    Cerca per (ruolo=codice reparto, servizio, ore compatibili); se non
-    esiste ne crea uno minimale (categoria=LAVORO).
-    """
-    cur = conn.cursor()
-    codice = f"{reparto_codice}-{servizio}".upper()
-    nome = f"{reparto_codice.title()} {servizio.title()}"
-
-    cur.execute(
-        "SELECT id FROM turni_tipi WHERE codice = ? LIMIT 1",
-        (codice,),
+    """Delega a turni_service (spostato lì il 2026-12-04: serve anche a «Ore del mese»)."""
+    return turni_service.trova_o_crea_tipo_default(
+        conn, reparto_codice, servizio, ora_inizio, ora_fine
     )
-    row = cur.fetchone()
-    if row:
-        return int(row["id"])
-
-    # Crea tipo default
-    colore_bg = "#DBEAFE" if servizio.upper() == "PRANZO" else "#FEF3C7"
-    colore_testo = "#1E3A8A" if servizio.upper() == "PRANZO" else "#92400E"
-    cur.execute(
-        """INSERT INTO turni_tipi
-           (codice, nome, ruolo, colore_bg, colore_testo,
-            ora_inizio, ora_fine, ordine, attivo,
-            categoria, servizio, ore_lavoro, icona)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 'LAVORO', ?, NULL, NULL)""",
-        (
-            codice, nome, reparto_codice,
-            colore_bg, colore_testo,
-            ora_inizio, ora_fine,
-            servizio.upper(),
-        ),
-    )
-    return int(cur.lastrowid)
 
 
 def _valida_data(d: str) -> str:
