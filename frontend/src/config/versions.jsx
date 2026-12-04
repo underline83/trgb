@@ -1023,7 +1023,10 @@ const MODULE_VERSIONS = {
     //   tavoli passano ancora da «Assegna». Se sul tavolo lasciato c'è un'abbinata, la domanda «sposto anche lei?» resta.
     // 2.78 (2026-12-04): l'occasione (compleanno, laurea, anniversario…) è un'etichetta rosa piena col simbolo, subito dopo il
     //   nome, in Servizio, Elenco e Mappa (EtichetteCliente 1.3). Prima era testo grigio dopo il tavolo / nella colonna Note.
-    version: "2.78",
+    // 2.79 (2026-12-04): TheFork — giro veloce ogni 2 minuti (THEFORK_RECUPERO_VELOCE_MINUTI) fra un recupero completo e
+    //   l'altro: legge solo le prenotazioni nuove o appena toccate. Marco: «sono rischiosi 15 minuti» (gli avvisi diretti
+    //   non arrivano dal 16/10). Impostazioni › TheFork mostra la riga «Giro veloce».
+    version: "2.79",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

@@ -3,6 +3,20 @@
 
 ---
 
+## 2026-12-04 — Prenotazioni 2.79: TheFork, giro veloce ogni 2 minuti `[core]`
+Marco (4/12), su una differenza vista sul 7 dicembre: «sono rischiosi 15 minuti». Gli avvisi diretti di TheFork (webhook) non arrivano dal 16/10: tutto entra dal recupero automatico, quindi una prenotazione nuova poteva restare fuori da TRGB fino a un quarto d'ora.
+
+### Aggiunto
+- `thefork_service.py`: **giro veloce** fra un recupero completo e l'altro, ogni `THEFORK_RECUPERO_VELOCE_MINUTI` (default 2, `0` = spento, ignorato se ≥ del giro completo). Chiede a TheFork il solo elenco delle modificate ieri e oggi (una chiamata) e legge soltanto quelle che il giro precedente non aveva: una prenotazione nuova, o toccata per la prima volta, entra in circa 2 minuti.
+- Impostazioni Prenotazioni › TheFork: riga «Giro veloce» (ogni quanto, ultimo passaggio, quante prenotazioni sono entrate da lì).
+
+### Invariato / limiti
+- Il giro completo resta ogni `THEFORK_RECUPERO_MINUTI` (15): tavoli di oggi e domani, coda «da mandare», recensioni. Una **seconda** modifica alla stessa prenotazione (TheFork dà solo l'elenco, senza l'ora della modifica) e i tavoli aspettano ancora il giro completo.
+- Nessuna migrazione. Provato con TheFork simulato (completo → veloce senza novità = 1 chiamata, veloce con una nuova = 1 lettura); non provato dal vivo.
+- **Aperto**: capire perché gli avvisi diretti non arrivano (token sul VPS / attivazione lato TheFork, Régis).
+
+---
+
 ## 2026-12-04 — Prenotazioni 2.78: l'occasione in evidenza `[core]`
 Marco (4/12): nelle prenotazioni l'occasione (compleanno, laurea…) «è un testo che si perde».
 

@@ -966,11 +966,18 @@ def elenco_eventi(stato: Optional[str] = None, limite: int = 100) -> List[Dict[s
 # prenotazioni modificate su TheFork ieri e oggi, più quelle di oggi e domani per
 # data del pasto (il tavolo assegnato su TheFork Manager non risulta come modifica),
 # e si sistemano solo quelle diverse da TRGB. Nel registro finiscono solo quelle corrette davvero.
+#
+# GIRO VELOCE (2026-12-04, Marco: «sono rischiosi 15 minuti» — gli avvisi diretti non arrivano dal 16/10).
+# Fra un giro completo e l'altro, ogni THEFORK_RECUPERO_VELOCE_MINUTI (default 2, 0 = spento) si chiede a
+# TheFork il solo elenco delle modificate ieri e oggi (una chiamata) e si leggono soltanto quelle che nel
+# giro precedente non c'erano: una prenotazione nuova, o toccata per la prima volta, entra in un paio di
+# minuti. Una seconda modifica alla stessa prenotazione e i tavoli restano al giro completo.
 
 _stato_recupero: Dict[str, Any] = {}
+_visti_recupero: set = set()   # le «modificate ieri e oggi» dell'ultimo giro (completo o veloce)
 
 
-def recupero_automatico() -> Dict[str, Any]:
+def recupero_automatico(veloce: bool = False) -> Dict[str, Any]:
     if not credenziali_presenti():
         return {"saltato": "credenziali mancanti"}
     ristorante = _restaurant_uuid_atteso()
@@ -996,6 +1003,10 @@ def recupero_automatico() -> Dict[str, Any]:
         return trovati
 
     uuids: List[str] = _elenco("updatedDate", dal, oggi.isoformat())
+    modificate = set(uuids)
+    if veloce:
+        # Solo quelle che l'ultimo giro non aveva visto; niente giro per data del pasto.
+        uuids = [u for u in uuids if u not in _visti_recupero]
     # Il tavolo assegnato su TheFork Manager non conta come «modifica» per TheFork: quelle prenotazioni
     # non comparivano tra le modificate e in TRGB restavano «senza tavolo» (Marco 2026-11-28). Si rileggono
     # quindi anche le prenotazioni dei prossimi giorni per data del pasto (oggi + THEFORK_RECUPERO_GIORNI_PASTO).
@@ -1004,12 +1015,13 @@ def recupero_automatico() -> Dict[str, Any]:
     except ValueError:
         avanti = 1
     try:
-        fino = date.fromordinal(oggi.toordinal() + avanti).isoformat()
-        visti = set(uuids)
-        for u in _elenco("mealDate", oggi.isoformat(), fino):
-            if u not in visti:
-                visti.add(u)
-                uuids.append(u)
+        if not veloce:
+            fino = date.fromordinal(oggi.toordinal() + avanti).isoformat()
+            visti = set(uuids)
+            for u in _elenco("mealDate", oggi.isoformat(), fino):
+                if u not in visti:
+                    visti.add(u)
+                    uuids.append(u)
     except Exception as e:  # noqa: BLE001 — il recupero delle modificate resta valido
         logger.warning("TheFork recupero per data del pasto: %s", e)
 
@@ -1042,10 +1054,18 @@ def recupero_automatico() -> Dict[str, Any]:
             finally:
                 conn.close()
 
+    _visti_recupero.clear()
+    _visti_recupero.update(modificate)
+    adesso = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if veloce:
+        _stato_recupero.update({"veloce_ultimo": adesso, "veloce_lette": len(uuids)})
+        _stato_recupero["veloce_corrette"] = int(_stato_recupero.get("veloce_corrette") or 0) + corrette
+        return {"veloce": True, "lette": len(uuids), "corrette": corrette, "errori": errori}
     _stato_recupero.update({
-        "ultimo": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "ultimo": adesso,
         "controllate": len(uuids), "corrette": corrette, "errori": errori,
     })
+    _stato_recupero.pop("errore", None)
     return dict(_stato_recupero)
 
 
@@ -1057,34 +1077,54 @@ def avvia_recupero_periodico() -> None:
         minuti = 60
     if minuti <= 0 or _stato_recupero.get("avviato"):
         return
+    try:
+        veloce = int(_env("THEFORK_RECUPERO_VELOCE_MINUTI", "2") or 0)
+    except ValueError:
+        veloce = 0
+    if veloce <= 0 or veloce >= minuti:
+        veloce = 0   # spento: resta solo il giro completo, come prima
     _stato_recupero["avviato"] = True
     _stato_recupero["ogni_minuti"] = minuti
+    _stato_recupero["veloce_ogni_minuti"] = veloce
+
+    def _completo():
+        r = recupero_automatico()
+        logger.info("TheFork recupero automatico: %s", r)
+        try:  # prenotazioni prese in TRGB e ancora da mandare (orario chiuso online)
+            from app.services import thefork_invio_service as invio
+            ri = invio.giro_coda()
+            if ri.get("provate"):
+                logger.info("TheFork coda da mandare: %s", ri)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("TheFork coda da mandare: %s", e)
+        try:
+            from app.services import thefork_recensioni_service as recensioni
+            rr = recensioni.giro_periodico()  # al massimo una volta l'ora
+            if rr:
+                logger.info("TheFork recensioni: %s", rr)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("TheFork recensioni: %s", e)
 
     def _giro():
         time.sleep(300)  # lascia finire l'avvio del backend
+        prossimo_completo = 0.0
         while True:
+            fai_completo = time.monotonic() >= prossimo_completo
             try:
                 if credenziali_presenti():
-                    r = recupero_automatico()
-                    logger.info("TheFork recupero automatico: %s", r)
-                    try:  # prenotazioni prese in TRGB e ancora da mandare (orario chiuso online)
-                        from app.services import thefork_invio_service as invio
-                        ri = invio.giro_coda()
-                        if ri.get("provate"):
-                            logger.info("TheFork coda da mandare: %s", ri)
-                    except Exception as e:  # noqa: BLE001
-                        logger.warning("TheFork coda da mandare: %s", e)
-                    try:
-                        from app.services import thefork_recensioni_service as recensioni
-                        rr = recensioni.giro_periodico()  # al massimo una volta l'ora
-                        if rr:
-                            logger.info("TheFork recensioni: %s", rr)
-                    except Exception as e:  # noqa: BLE001
-                        logger.warning("TheFork recensioni: %s", e)
+                    if fai_completo:
+                        _completo()
+                    else:
+                        r = recupero_automatico(veloce=True)
+                        if r.get("lette"):
+                            logger.info("TheFork recupero veloce: %s", r)
             except Exception as e:
-                logger.warning("TheFork recupero automatico: %s", e)
-                _stato_recupero.update({"ultimo": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                logger.warning("TheFork recupero %s: %s", "automatico" if fai_completo else "veloce", e)
+                _stato_recupero.update({"ultimo" if fai_completo else "veloce_ultimo":
+                                        datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                                         "errore": str(e)[:300]})
-            time.sleep(minuti * 60)
+            if fai_completo:
+                prossimo_completo = time.monotonic() + minuti * 60
+            time.sleep((veloce or minuti) * 60)
 
     threading.Thread(target=_giro, name="thefork-recupero", daemon=True).start()

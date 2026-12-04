@@ -1108,6 +1108,15 @@ function TheForkSection() {
                       : "primo giro 5 minuti dopo l'avvio")
                   : "spento"}
               </dd>
+              <dt className="text-neutral-500">Giro veloce</dt>
+              <dd className="text-neutral-800">
+                {stato.recupero_automatico?.veloce_ogni_minuti
+                  ? `ogni ${stato.recupero_automatico.veloce_ogni_minuti} min, solo le prenotazioni nuove o appena toccate · ` +
+                    (stato.recupero_automatico.veloce_ultimo
+                      ? `ultimo ${stato.recupero_automatico.veloce_ultimo}, ${stato.recupero_automatico.veloce_corrette ?? 0} entrate da qui`
+                      : "non ancora passato")
+                  : "spento"}
+              </dd>
             </dl>
             <div className="flex flex-wrap gap-2 pt-1">
               <Btn variant="secondary" size="md" onClick={() => azione("prova", "/prenotazioni/thefork/prova-connessione")}
