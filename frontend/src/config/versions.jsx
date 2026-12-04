@@ -1021,7 +1021,9 @@ const MODULE_VERSIONS = {
     // 2.77 (2026-12-03): «tavolo +» in Servizio/Mappa — «Sposta al N» e «Sovrapponi» (se non si sta unendo) salvano subito,
     //   senza il secondo tocco su «Assegna» (Marco: «perché devo confermare con assegna?»). «Unisci» e la scelta di più
     //   tavoli passano ancora da «Assegna». Se sul tavolo lasciato c'è un'abbinata, la domanda «sposto anche lei?» resta.
-    version: "2.77",
+    // 2.78 (2026-12-04): l'occasione (compleanno, laurea, anniversario…) è un'etichetta rosa piena col simbolo, subito dopo il
+    //   nome, in Servizio, Elenco e Mappa (EtichetteCliente 1.3). Prima era testo grigio dopo il tavolo / nella colonna Note.
+    version: "2.78",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

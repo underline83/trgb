@@ -3,6 +3,16 @@
 
 ---
 
+## 2026-12-04 — Prenotazioni 2.78: l'occasione in evidenza `[core]`
+Marco (4/12): nelle prenotazioni l'occasione (compleanno, laurea…) «è un testo che si perde».
+
+### Cambiato
+- `components/EtichetteCliente.jsx` 1.3: etichetta rosa piena col simbolo (🎂 Compleanno, 💍 Anniversario, 🎓 Laurea, 💼 Cena aziendale, 🎄 Natale/Capodanno, 🎉 il resto), la prima dopo il nome. Vale in Servizio, Elenco (computer e telefono) e Mappa, che usano lo stesso componente. I valori inglesi arrivati da TheFork («birthday», «anniversary») si leggono in italiano; il testo libero resta com'è scritto.
+- `PrenotazioniServizio.jsx` 1.31 e `PrenotazioniPlanning.jsx` 1.22: tolto il testo grigio dell'occasione (dopo il tavolo / nella colonna Note), per non averla due volte.
+- Solo frontend, nessuna migrazione. Il rosa è usato solo per l'occasione (regola «ogni colore un mestiere solo»).
+
+---
+
 ## 2026-12-04 — Dipendenti 2.48 / sistema 6.28 (mig 264): «Ore del mese» ed export per lo studio paghe `[core]`
 Marco (4/12): per dare gli orari allo studio paghe non vuole un tracciato TeamSystem (RILPRE / OREPAGG esistono, ma la specifica non è pubblica e servono i codici dello studio): «un PDF e un Excel il più utili possibile, poi si arrangeranno loro». I turni in TRGB sono programmati e non tornano con le ore vere: serve una schermata dove sistemarle, e il mese «diventa ufficiale quando viene esportato».
 

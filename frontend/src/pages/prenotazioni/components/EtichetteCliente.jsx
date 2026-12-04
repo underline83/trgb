@@ -1,4 +1,4 @@
-// @version: v1.2 — etichetta «Preventivo · Jolly» che apre il preventivo (2026-11-29); v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
+// @version: v1.3 — etichetta dell'occasione (🎂 Compleanno, 🎓 Laurea…) subito dopo il nome, prima era testo grigio (2026-12-04); v1.2 — etichetta «Preventivo · Jolly» che apre il preventivo (2026-11-29); v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
 // Modulo: prenotazioni
 import React from "react";
 import Tooltip from "../../../components/Tooltip";
@@ -19,6 +19,26 @@ export const liberaEntro = (pren) => {
   return `${String(Math.floor(t / 60) % 24).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
 
+// Occasione della prenotazione (compleanno, laurea…): simbolo + testo. Il testo è libero e da TheFork
+// può arrivare in inglese («birthday»): si riconosce dalla parola, il resto prende 🎉 e resta com'è scritto.
+const OCCASIONI_NOTE = [
+  [/comple|birthday/i, "🎂", "Compleanno"],
+  [/annivers/i, "💍", "Anniversario"],
+  [/laurea|graduat/i, "🎓", null],
+  [/fidanz|engag|matrimon|nozze|wedding/i, "💍", null],
+  [/battesim|cresim|comunion/i, "🕊️", null],
+  [/aziend|lavoro|business/i, "💼", null],
+  [/natal|capodanno|san silvestro/i, "🎄", null],
+  [/^celebration$/i, "🎉", "Festa"],
+];
+export const occasioneDi = (pren) => {
+  const t = String(pren?.occasione || "").trim();
+  if (!t) return null;
+  const r = OCCASIONI_NOTE.find(([re]) => re.test(t));
+  const testo = (r && r[2]) || t.charAt(0).toUpperCase() + t.slice(1);
+  return { emoji: r ? r[1] : "🎉", testo };
+};
+
 // Bollino cliente come in TheFork Manager (visite fatte PRIMA di quel giorno; soglia in config)
 export const BOLLINI = {
   prima:       { label: "Prima visita", cls: "bg-sky-50 text-sky-700 border-sky-200" },
@@ -31,6 +51,12 @@ export const BOLLINI = {
 export default function EtichetteCliente({ pren }) {
   return (
     <>
+      {/* L'occasione per prima, piena e colorata: la sala deve vederla al volo (Marco 2026-12-04: «è un testo che si perde») */}
+      {occasioneDi(pren) && (
+        <Tooltip label={`Occasione: ${pren.occasione}`}>
+          <span className="px-2 py-0.5 bg-pink-600 text-white text-[11px] font-bold rounded-full whitespace-nowrap">{occasioneDi(pren).emoji} {occasioneDi(pren).testo}</span>
+        </Tooltip>
+      )}
       {pren.profilo && (
         <>
           <Stelle nere={pren.profilo.stelle_nere} argento={pren.profilo.stelle_argento} oro={pren.profilo.stella_oro} className="text-xs" />
