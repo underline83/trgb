@@ -1,6 +1,7 @@
 // src/pages/vini/ViniVendite.jsx
 // Modulo: vini
-// @version: v2.6-hook-condiviso — registrazione vendita spostata in useRegistraVenditaVino (stessa della Home sommelier), avvisi nel messaggio del form invece di alert (2026-11-05)
+// @version: v2.7-classifica — riquadro «Classifica»: bottiglie vendute per utente nel periodo (vini 4.22, 2026-12-05)
+// v2.6-hook-condiviso — registrazione vendita spostata in useRegistraVenditaVino (stessa della Home sommelier), avvisi nel messaggio del form invece di alert (2026-11-05)
 // v2.5-scanner-qr — 📷 Scansiona QR etichetta → vino selezionato (vini 3.93)
 // @version: v2.4-matrice-celle — vendita da Matrice guidata dalle celle reali, non dal testo LOCAZIONE_3 (vini 3.89). v2.3: M.I primitives
 // Hub Vendite — registrazione vendita bottiglia o calici, storico vendite, KPI
@@ -68,6 +69,8 @@ export default function ViniVendite() {
 
   // ── Stats dalla dashboard ──
   const [stats, setStats] = useState(null);
+  // Classifica per utente: si ricarica a ogni vendita registrata
+  const [classificaTick, setClassificaTick] = useState(0);
 
   // ── Registrazione rapida ──
   // La logica di registrazione (ricerca, QR, locazione, Matrice, «decidi prezzo
@@ -84,8 +87,8 @@ export default function ViniVendite() {
     matriceStato, myCelleMatrice, selectedCelle, matriceLoading, usaGriglia, toggleCella,
     selectVino, onScan, clearVino, submitVendita,
   } = useRegistraVenditaVino({
-    onRegistrata: () => { fetchMovimenti(true); fetchStats(); },
-    onCaliceAttivato: () => { fetchMovimenti(true); fetchStats(); },
+    onRegistrata: () => { fetchMovimenti(true); fetchStats(); setClassificaTick(t => t + 1); },
+    onCaliceAttivato: () => { fetchMovimenti(true); fetchStats(); setClassificaTick(t => t + 1); },
     onScanSelezionato: () => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
   });
 
@@ -318,6 +321,9 @@ export default function ViniVendite() {
             </div>
           </div>
         )}
+
+        {/* ── CLASSIFICA PER UTENTE (2026-12-05) ──────────── */}
+        <ClassificaVendite refreshKey={classificaTick} />
 
         {/* ── CALICI DISPONIBILI (sessione 58) ────────────── */}
         <CaliciDisponibiliCard
@@ -756,6 +762,145 @@ export default function ViniVendite() {
             await confermaPrezzoCalice({ prezzo, nota });
           }}
         />
+      )}
+    </div>
+  );
+}
+
+
+// ─────────────────────────────────────────────────────────────
+// CLASSIFICA VENDITE PER UTENTE (2026-12-05)
+// Bottiglie registrate da ciascun utente nel periodo scelto
+// (GET /vini/magazzino/vendite-per-utente). Conta chi ha registrato
+// la vendita in TRGB, bottiglie intere + bottiglie aperte al calice.
+// ─────────────────────────────────────────────────────────────
+const PERIODI_CLASSIFICA = [
+  { key: "oggi", label: "Oggi" },
+  { key: "settimana", label: "Settimana" },
+  { key: "mese", label: "Mese" },
+  { key: "date", label: "Date…" },
+];
+const MEDAGLIE = ["🥇", "🥈", "🥉"];
+
+function isoLocale(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function rangePeriodo(key) {
+  const oggi = new Date();
+  if (key === "oggi") return [isoLocale(oggi), isoLocale(oggi)];
+  if (key === "settimana") {
+    const lun = new Date(oggi);
+    lun.setDate(oggi.getDate() - ((oggi.getDay() + 6) % 7)); // da lunedì
+    return [isoLocale(lun), isoLocale(oggi)];
+  }
+  return [isoLocale(new Date(oggi.getFullYear(), oggi.getMonth(), 1)), isoLocale(oggi)];
+}
+
+function ClassificaVendite({ refreshKey }) {
+  const [periodo, setPeriodo] = useState("mese");
+  const [dal, setDal] = useState("");
+  const [al, setAl] = useState("");
+  const [dati, setDati] = useState(null);
+  const [errore, setErrore] = useState("");
+
+  useEffect(() => {
+    const [da, a] = periodo === "date" ? [dal, al] : rangePeriodo(periodo);
+    if (periodo === "date" && !da) { setDati(null); return; }
+    const params = new URLSearchParams();
+    if (da) params.set("data_da", da);
+    if (a) params.set("data_a", a);
+    let vivo = true;
+    (async () => {
+      try {
+        const res = await apiFetch(`${API_BASE}/vini/magazzino/vendite-per-utente?${params}`);
+        if (!res.ok) throw new Error(`Errore ${res.status}`);
+        const json = await res.json();
+        if (vivo) { setDati(json); setErrore(""); }
+      } catch (e) {
+        if (vivo) setErrore(e.message || "Classifica non disponibile");
+      }
+    })();
+    return () => { vivo = false; };
+  }, [periodo, dal, al, refreshKey]);
+
+  const items = dati?.items || [];
+  const max = items.length ? Math.max(...items.map(i => i.bottiglie || 0), 1) : 1;
+  const euro = (v) => Number(v || 0).toLocaleString("it-IT", { maximumFractionDigits: 0 });
+
+  return (
+    <div className="bg-white rounded-3xl shadow-xl p-6 border border-neutral-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 className="text-lg font-bold text-neutral-800">🏆 Classifica</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {PERIODI_CLASSIFICA.map(p => (
+            <button
+              key={p.key}
+              type="button"
+              onClick={() => setPeriodo(p.key)}
+              className={`min-h-[44px] px-4 rounded-xl border text-sm font-semibold transition ${
+                periodo === p.key
+                  ? "bg-violet-600 border-violet-600 text-white"
+                  : "bg-white border-neutral-300 text-neutral-700 hover:bg-violet-50"
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {periodo === "date" && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 text-sm text-neutral-700">
+          <span>dal</span>
+          <input type="date" value={dal} onChange={e => setDal(e.target.value)}
+            className="min-h-[44px] border border-neutral-300 rounded-xl px-3" />
+          <span>al</span>
+          <input type="date" value={al} onChange={e => setAl(e.target.value)}
+            className="min-h-[44px] border border-neutral-300 rounded-xl px-3" />
+        </div>
+      )}
+
+      {errore && <p className="text-sm text-red-600">{errore}</p>}
+      {!errore && periodo === "date" && !dal && (
+        <p className="text-sm text-neutral-500">Scegli la data di inizio.</p>
+      )}
+      {!errore && dati && items.length === 0 && (
+        <p className="text-sm text-neutral-500">Nessuna vendita registrata nel periodo.</p>
+      )}
+
+      {!errore && items.length > 0 && (
+        <>
+          <ul className="space-y-2">
+            {items.map((i, idx) => (
+              <li key={i.utente} className="flex items-center gap-3 min-h-[44px]">
+                <span className="w-8 text-center text-xl shrink-0">
+                  {MEDAGLIE[idx] || <span className="text-sm text-neutral-400">{idx + 1}</span>}
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold text-neutral-800 truncate">{i.utente}</span>
+                    <span className="text-neutral-900 whitespace-nowrap">
+                      <span className="text-xl font-bold">{i.bottiglie}</span>
+                      <span className="text-sm text-neutral-500 ml-1">bt</span>
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-violet-50 overflow-hidden mt-1">
+                    <div className="h-full rounded-full bg-violet-500"
+                      style={{ width: `${Math.max(3, Math.round((i.bottiglie / max) * 100))}%` }} />
+                  </div>
+                  <p className="text-xs text-neutral-500 mt-1">
+                    {i.al_calice > 0 ? `di cui ${i.al_calice} al calice · ` : ""}€ {euro(i.valore)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-neutral-500 mt-4 pt-3 border-t border-neutral-100">
+            Totale {dati.totale_bottiglie} bt · € {euro(dati.totale_valore)} — conta chi ha registrato la vendita.
+          </p>
+        </>
       )}
     </div>
   );

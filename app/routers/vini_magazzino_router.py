@@ -593,6 +593,16 @@ def list_movimenti_globali(
     )
 
 
+# Classifica vendite per utente (2026-12-05): chi ha registrato quante bottiglie nel
+# periodo. Stessi ruoli della pagina Vendite (guardia del router): la vedono i ragazzi.
+@router.get("/vendite-per-utente", summary="Vendite per utente nel periodo (classifica)")
+def vendite_per_utente(
+    data_da: Optional[str] = Query(None, description="Data inizio (YYYY-MM-DD)"),
+    data_a: Optional[str] = Query(None, description="Data fine (YYYY-MM-DD)"),
+):
+    return db.vendite_per_utente(data_da=data_da, data_a=data_a)
+
+
 @router.get("/autocomplete", summary="Ricerca vini per autocompletamento")
 def autocomplete_vini(
     q: str = Query(..., min_length=1, description="Testo da cercare"),

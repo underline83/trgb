@@ -3,6 +3,9 @@
 
 const MODULE_VERSIONS = {
   vini: {
+    // 4.22 (2026-12-05): Vendite › «🏆 Classifica» — bottiglie registrate da ciascun utente nel periodo
+    //   (oggi, settimana, mese, date), di cui al calice e valore; GET /vini/magazzino/vendite-per-utente
+    //   (ViniVendite 2.7). Nessuna migrazione.
     // 4.21 (2026-11-24): tag NFC sugli scaffali della cantina, come i ripiani dei frigo in cucina —
     //   /vini/cantina-mobile?posto=…&fila=… apre solo quella fila, ?posto=… lo scaffale, ?matrice=1 la matrice
     //   (la scheda torna lì); modo «🏷️ Tag» (admin, sommelier, capo sala) con Copia link ed etichette Brother
@@ -218,7 +221,7 @@ const MODULE_VERSIONS = {
     // 3.72 (2026-07-20): CartaStaff v2.0 "banco di servizio" (V.22) — vista
     //   sommelier operativa: Preparazione + Servizio, vendita one-tap con
     //   undo, toggle mescita. Endpoint carta-staff: locazioni con `slot`.
-    version: "4.21",
+    version: "4.22",
     label: "Cantina & Vini",
     status: "stabile",     // stabile | beta | alpha | dev
     color: "green",

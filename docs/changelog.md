@@ -3,6 +3,19 @@
 
 ---
 
+## 2026-12-05 — Vini 4.22: Vendite, classifica per utente `[core]`
+Marco (5/12): i ragazzi hanno una sfida in corso sulle bottiglie; vuole vedere in Vini › Vendite chi ne ha registrate quante.
+
+### Aggiunto
+- `GET /vini/magazzino/vendite-per-utente?data_da=&data_a=` (`vini_magazzino_db.vendite_per_utente`): movimenti VENDITA del periodo raggruppati per `utente` — bottiglie, di cui al calice (`[CALICI]`), valore (qta × prezzo del movimento), ultima vendita. Ruoli: quelli del router (admin, sala, sommelier, capo sala).
+- `ViniVendite.jsx` 2.7: riquadro «🏆 Classifica» sotto i numeri — Oggi / Settimana (da lunedì) / Mese / Date…, medaglie ai primi tre, si aggiorna a ogni vendita registrata.
+
+### Da sapere
+- Conta **chi ha registrato** la vendita in TRGB, non chi ha servito il tavolo. Le attivazioni da residuo (`[CALICI-RESIDUO]`) non sono vendite e restano fuori.
+- Gli utenti sono contati come sono scritti nel movimento: «Paolino» e «paolo» sono due righe.
+- Nessuna migrazione. Provata la query sui dati veri (novembre: Paolino 159, paolo 74, iryna 16); pagina non provata a schermo.
+- Visto guardando i dati: 3 vendite del 6/11 hanno la nota `[[object Object]]` (un oggetto finito nel campo note). Contano come bottiglia. Non corretto.
+
 ## 2026-12-04 — Dipendenti 2.49: Anagrafica, ruolo fuori elenco `[core]`
 Trovato spostando Uddin nel reparto nuovo «Lavapiatti»: la sua scheda non si salvava.
 

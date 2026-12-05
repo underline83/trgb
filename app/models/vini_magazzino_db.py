@@ -3503,3 +3503,55 @@ def list_prezzi_storico(
         return [dict(r) for r in rows]
     finally:
         conn.close()
+
+
+def vendite_per_utente(
+    data_da: Optional[str] = None, data_a: Optional[str] = None
+) -> Dict[str, Any]:
+    """
+    Classifica delle vendite per utente (2026-12-05, Vendite › «Classifica»).
+
+    Conta i movimenti VENDITA del periodo raggruppati per chi li ha registrati
+    (`utente`, cioè l'utente TRGB con cui si è scaricata la bottiglia).
+    - bottiglie: somma delle qta (bottiglie intere + bottiglie aperte al calice);
+    - al_calice: la parte con marker [CALICI] nelle note;
+    - valore: qta × prezzo_unitario del movimento (snapshot, mig 129).
+    Le ATTIVAZIONI da residuo ([CALICI-RESIDUO], tipo MODIFICA) non sono vendite
+    e restano fuori. Gli utenti sono contati così come sono scritti nel
+    movimento: due utenti diversi restano due righe.
+    """
+    where = ["m.tipo = 'VENDITA'"]
+    params: List[Any] = []
+    if data_da:
+        where.append("date(m.data_mov) >= date(?)")
+        params.append(data_da)
+    if data_a:
+        where.append("date(m.data_mov) <= date(?)")
+        params.append(data_a)
+    conn = get_magazzino_connection()
+    try:
+        rows = conn.execute(
+            f"""
+            SELECT COALESCE(NULLIF(TRIM(m.utente), ''), '—') AS utente,
+                   COALESCE(SUM(m.qta), 0) AS bottiglie,
+                   COALESCE(SUM(CASE WHEN m.note LIKE '%[CALICI]%' THEN m.qta ELSE 0 END), 0) AS al_calice,
+                   COUNT(*) AS movimenti,
+                   ROUND(COALESCE(SUM(m.qta * COALESCE(m.prezzo_unitario, 0)), 0), 2) AS valore,
+                   MAX(m.data_mov) AS ultima_vendita
+            FROM vini_magazzino_movimenti m
+            WHERE {" AND ".join(where)}
+            GROUP BY COALESCE(NULLIF(TRIM(m.utente), ''), '—')
+            ORDER BY bottiglie DESC, valore DESC, utente ASC
+            """,
+            params,
+        ).fetchall()
+    finally:
+        conn.close()
+    items = [dict(r) for r in rows]
+    return {
+        "data_da": data_da,
+        "data_a": data_a,
+        "items": items,
+        "totale_bottiglie": sum(i["bottiglie"] for i in items),
+        "totale_valore": round(sum(i["valore"] for i in items), 2),
+    }
