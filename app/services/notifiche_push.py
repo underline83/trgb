@@ -435,6 +435,7 @@ ETICHETTE = {
     "evento_confermato": "Evento confermato",
     "preventivo_scadenza": "Preventivi in scadenza",
     "prenotazione_opzione_scaduta": "Opzioni scadute",
+    "prenotazione_senza_posto": "Prenotazione arrivata senza posto",
     "prenotazioni": "Prenotazioni",
     "preventivi": "Preventivi",
     "turni": "Turni pubblicati",

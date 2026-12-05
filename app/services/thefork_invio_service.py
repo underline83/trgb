@@ -452,9 +452,32 @@ def dopo_modifica(pid: int, prima: Dict[str, Any]) -> Dict[str, Any]:
                 _segna(conn, pid, "inviata", f"ATTENZIONE: modifica NON arrivata a TheFork ({_codice(e) or str(e)[:120]})")
                 return {"stato": "inviata", "errore": str(e)[:200]}
             return {"stato": "inviata"}
+        # Nata su TheFork e CANCELLATA in TRGB: la cancellazione parte anche per TheFork (Marco 2026-12-05:
+        # «cancella le prenotazioni su entrambi i sistemi» — cinque annullate in TRGB dopo l'overbooking del
+        # 6/12 erano rimaste «prenotate» su TheFork). Vale solo per «Cancellata» messa da noi su un pasto di
+        # oggi o futuro; rifiuto e no-show restano come prima. Su TheFork risulta cancellata dal ristorante
+        # (stesso endpoint delle nostre). Se TheFork dice già «cancellata» non si chiama.
+        # Interruttore: prenotazioni_config.thefork_cancella_native (acceso se manca, «0» lo spegne).
+        if p["thefork_booking_id"] and inv != "inviata" and p["stato"] == "CANCELED" \
+                and prima.get("stato") not in (None, "", "CANCELED") \
+                and str(p["data_pasto"] or "")[:10] >= datetime.now().strftime("%Y-%m-%d") \
+                and ("stato_thefork" not in p.keys() or p["stato_thefork"] != "CANCELED") \
+                and _cfg(conn, "thefork_cancella_native", "1") != "0":
+            try:
+                try:
+                    prenota.cancella_prenotazione(p["thefork_booking_id"])
+                except tf.TheForkErroreAPI as e:
+                    if e.status != 409:   # 409 = già cancellata
+                        raise
+                _segna(conn, pid, inv, "Cancellata anche su TheFork")
+                return {"stato": inv, "riportata": True}
+            except (tf.TheForkErroreAPI, tf.TheForkNonConfigurato) as e:
+                _segna(conn, pid, inv, f"ATTENZIONE: cancellazione NON arrivata a TheFork ({_codice(e) or str(e)[:120]}): cancellala anche su TheFork Manager")
+                return {"stato": inv, "errore": str(e)[:200]}
         # Nata su TheFork (non mandata da noi): persone, giorno e ora cambiati in TRGB partono anche per
-        # TheFork, così non vanno rifatti su TheFork Manager (Marco 2026-11-28). Solo quei tre dati: nota
-        # e cancellazione restano di chi le ha fatte. Se TheFork rifiuta, in TRGB resta il valore nuovo.
+        # TheFork, così non vanno rifatti su TheFork Manager (Marco 2026-11-28). Solo quei tre dati; la nota
+        # resta di chi l'ha fatta. La cancellazione parte dal blocco qui sopra (2026-12-05).
+        # Se TheFork rifiuta, in TRGB resta il valore nuovo.
         if p["thefork_booking_id"] and inv != "inviata" and p["stato"] not in ("CANCELED", "REFUSED", "NO_SHOW") \
                 and any(k in prima and str(p[k] or "")[:10 if k == "data_pasto" else 5 if k == "ora_pasto" else None]
                         != str(prima.get(k) or "")[:10 if k == "data_pasto" else 5 if k == "ora_pasto" else None]

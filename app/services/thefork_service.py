@@ -745,6 +745,16 @@ def _sincronizza_prenotazione(conn, uuid: str, solo_se_cambia: bool = False) -> 
         tavoli_srv.unione_da_prenotazione(conn, pid, "thefork")
     except Exception as e:  # noqa: BLE001
         logger.warning("unione tavoli #%s: %s", pid, e)
+    # Arrivata da fuori (o cambiata di giorno, ora o persone): se nei tavoli del turno non entra, avviso
+    # subito allo staff (2026-12-05: quattro vendute a sala piena, viste solo la sera).
+    try:
+        if esito == "inserita" or (com_era and any(
+                k in rec and str(com_era[k] or "")[:n] != str(rec[k] or "")[:n]
+                for k, n in (("data_pasto", 10), ("ora_pasto", 5), ("pax", 9)))):
+            from app.services.prenotazioni_senza_posto_service import controlla_sicuro
+            controlla_sicuro(pid)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("avviso senza posto #%s: %s", pid, e)
     testo = (f"prenotazione {esito} #{pid}: {rec['data_pasto']} {str(rec.get('ora_pasto') or '')[:5]}, "
              f"{rec['pax']} pax, {rec.get('stato', 'stato di TRGB')}{note_cliente}"
              + (f", tenuti quelli di TRGB: {', '.join(tenuti_trgb)}" if tenuti_trgb else ""))

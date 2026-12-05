@@ -27,6 +27,7 @@ PUSH_ACCESE_DI_PARTENZA = (
     "preventivo_risposta",         # un cliente ha risposto a un preventivo
     "prenotazione_lista_attesa",   # si è liberato un posto per chi è in lista d'attesa
     "evento_confermato",           # evento confermato: sala e cucina
+    "prenotazione_senza_posto",    # arrivata da TheFork/sito e in sala non entra (2026-12-05, dopo l'overbooking del 6/12)
 )
 
 

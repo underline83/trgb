@@ -1032,7 +1032,11 @@ const MODULE_VERSIONS = {
     // 2.79 (2026-12-04): TheFork — giro veloce ogni 2 minuti (THEFORK_RECUPERO_VELOCE_MINUTI) fra un recupero completo e
     //   l'altro: legge solo le prenotazioni nuove o appena toccate. Marco: «sono rischiosi 15 minuti» (gli avvisi diretti
     //   non arrivano dal 16/10). Impostazioni › TheFork mostra la riga «Giro veloce».
-    version: "2.79",
+    // 2.80 (2026-12-05): dopo l'overbooking di domenica 6/12 (TheFork ha venduto 6 tavoli a sala piena) — avviso urgente
+    //   «🚨 Senza posto» (campanello + push) quando da TheFork o dal sito arriva una prenotazione che nei tavoli non entra;
+    //   «Cancellata» messa in TRGB su una prenotazione nata da TheFork ora la cancella anche su TheFork
+    //   (interruttore thefork_cancella_native). Solo backend. Online automatico passato ad «attivo», 30 giorni (impostazioni).
+    version: "2.80",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

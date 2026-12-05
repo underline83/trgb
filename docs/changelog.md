@@ -3,6 +3,24 @@
 
 ---
 
+## 2026-12-05 — Prenotazioni 2.80: avviso «senza posto» e cancellazione verso TheFork `[core]`
+Sabato 5/12 TheFork ha venduto quattro tavoli per il pranzo di domenica 6/12 e due per la cena quando i 13 tavoli dell'Osteria erano già tutti presi (49 coperti su 40 a pranzo, 45 a cena). Causa: l'online automatico era in «prova» (calcolava, non chiudeva) e a mano erano state chiuse solo le fasce 12:30–13:15. Marco: «avresti dovuto chiudere TheFork».
+
+### Aggiunto
+- `app/services/prenotazioni_senza_posto_service.py` (nuovo): quando la sincronizzazione TheFork INSERISCE una prenotazione (o ne cambia giorno, ora o persone) e `tavoli_srv.piano_sicuro()` la lascia `senza_posto`, notifica urgente tipo `prenotazione_senza_posto` ai ruoli di `avvisi_prenotazioni_ruoli`: chi è, persone, ora, telefono, le altre senza posto del turno, gli orari ancora in vendita online e se l'online automatico chiude da solo o no. Una volta sola per prenotazione con stesso giorno/ora/persone. Agganciato in `thefork_service._sincronizza_prenotazione`.
+- Push accesa di partenza per `prenotazione_senza_posto` (`notifiche_db.PUSH_ACCESE_DI_PARTENZA`), etichetta in `notifiche_push.ETICHETTE` («Prenotazione arrivata senza posto»).
+
+### Cambiato
+- `thefork_invio_service.dopo_modifica`: una prenotazione NATA su TheFork e messa «Cancellata» in TRGB viene cancellata anche su TheFork (`PATCH /v1/reservations/{id}/cancel`, lo stesso delle nostre). Prima la cancellazione restava solo in TRGB (decisione del 28/11): le cinque annullate il 5/12 sera erano rimaste «prenotate» su TheFork. Solo `CANCELED`, solo pasti di oggi o futuri, non se TheFork la dà già cancellata. Interruttore `prenotazioni_config.thefork_cancella_native` (acceso se manca, «0» lo spegne). Se TheFork rifiuta: nota «ATTENZIONE: cancellazione NON arrivata a TheFork».
+
+### Impostazioni cambiate sul gestionale vero (5/12, 23:14, non sono codice)
+- `online_automatico`: prova → **attivo** (ha chiuso subito 21:30–22:00 della cena del 6/12 su TheFork). `online_automatico_giorni`: 14 → **30**.
+
+### Da sapere
+- La cancellazione verso TheFork risulta fatta dal ristorante: NON provata dal vero su una prenotazione nata da TheFork (le nostre sì, dal 26/11). Non so se TheFork scrive al cliente.
+- Avvisi diretti (webhook) fermi dal 16/10: l'indirizzo risponde (401 con un token sbagliato, provato il 5/12), quindi o TheFork non chiama o chiama col token sbagliato. Serve il log di nginx/backend sul VPS, o chiedere a Régis.
+- Provato fuori dal Mac: `controlla()` su una copia di clienti.sqlite3 delle 18:59 del 5/12 → per Sampieri (#34946) crea l'avviso con le altre tre e gli orari 13:30–14:15 ancora in vendita; per una prenotazione col tavolo non avvisa. Non provato dal vivo.
+
 ## 2026-12-05 — Vini 4.22: Vendite, classifica per utente `[core]`
 Marco (5/12): i ragazzi hanno una sfida in corso sulle bottiglie; vuole vedere in Vini › Vendite chi ne ha registrate quante.
 
