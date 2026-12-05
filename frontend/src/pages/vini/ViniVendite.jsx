@@ -1,6 +1,6 @@
 // src/pages/vini/ViniVendite.jsx
 // Modulo: vini
-// @version: v2.7-classifica — riquadro «Classifica»: bottiglie vendute per utente nel periodo (vini 4.22, 2026-12-05)
+// @version: v2.7-classifica — riquadro «Classifica»: per utente, bottiglie intere e bottiglie aperte al calice (separate) nel periodo (vini 4.22, 2026-12-05)
 // v2.6-hook-condiviso — registrazione vendita spostata in useRegistraVenditaVino (stessa della Home sommelier), avvisi nel messaggio del form invece di alert (2026-11-05)
 // v2.5-scanner-qr — 📷 Scansiona QR etichetta → vino selezionato (vini 3.93)
 // @version: v2.4-matrice-celle — vendita da Matrice guidata dalle celle reali, non dal testo LOCAZIONE_3 (vini 3.89). v2.3: M.I primitives
@@ -770,9 +770,10 @@ export default function ViniVendite() {
 
 // ─────────────────────────────────────────────────────────────
 // CLASSIFICA VENDITE PER UTENTE (2026-12-05)
-// Bottiglie registrate da ciascun utente nel periodo scelto
-// (GET /vini/magazzino/vendite-per-utente). Conta chi ha registrato
-// la vendita in TRGB, bottiglie intere + bottiglie aperte al calice.
+// Per ciascun utente, nel periodo scelto (GET /vini/magazzino/vendite-per-utente):
+// bottiglie vendute intere e bottiglie aperte al calice, due numeri SEPARATI e
+// mai sommati (Marco 2026-12-05). L'ordine è sulle bottiglie intere. Conta chi
+// ha registrato il movimento in TRGB.
 // ─────────────────────────────────────────────────────────────
 const PERIODI_CLASSIFICA = [
   { key: "oggi", label: "Oggi" },
@@ -826,7 +827,8 @@ function ClassificaVendite({ refreshKey }) {
   }, [periodo, dal, al, refreshKey]);
 
   const items = dati?.items || [];
-  const max = items.length ? Math.max(...items.map(i => i.bottiglie || 0), 1) : 1;
+  const max = items.length ? Math.max(...items.map(i => Math.max(i.bottiglie || 0, i.al_calice || 0)), 1) : 1;
+  const larghezza = (n) => (n > 0 ? `${Math.max(3, Math.round((n / max) * 100))}%` : "0%");
   const euro = (v) => Number(v || 0).toLocaleString("it-IT", { maximumFractionDigits: 0 });
 
   return (
@@ -874,31 +876,35 @@ function ClassificaVendite({ refreshKey }) {
         <>
           <ul className="space-y-2">
             {items.map((i, idx) => (
-              <li key={i.utente} className="flex items-center gap-3 min-h-[44px]">
+              <li key={i.utente} className="flex items-start gap-3 min-h-[44px]">
                 <span className="w-8 text-center text-xl shrink-0">
                   {MEDAGLIE[idx] || <span className="text-sm text-neutral-400">{idx + 1}</span>}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold text-neutral-800 truncate">{i.utente}</span>
-                    <span className="text-neutral-900 whitespace-nowrap">
-                      <span className="text-xl font-bold">{i.bottiglie}</span>
-                      <span className="text-sm text-neutral-500 ml-1">bt</span>
-                    </span>
+                  <p className="font-semibold text-neutral-800 truncate">{i.utente}</p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="w-24 shrink-0 text-xs text-neutral-600">🍾 Bottiglie</span>
+                    <div className="flex-1 h-2 rounded-full bg-violet-50 overflow-hidden">
+                      <div className="h-full rounded-full bg-violet-500" style={{ width: larghezza(i.bottiglie) }} />
+                    </div>
+                    <span className="w-10 text-right text-lg font-bold text-neutral-900">{i.bottiglie}</span>
                   </div>
-                  <div className="h-2 rounded-full bg-violet-50 overflow-hidden mt-1">
-                    <div className="h-full rounded-full bg-violet-500"
-                      style={{ width: `${Math.max(3, Math.round((i.bottiglie / max) * 100))}%` }} />
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="w-24 shrink-0 text-xs text-neutral-600">🥂 Al calice</span>
+                    <div className="flex-1 h-2 rounded-full bg-rose-50 overflow-hidden">
+                      <div className="h-full rounded-full bg-rose-400" style={{ width: larghezza(i.al_calice) }} />
+                    </div>
+                    <span className="w-10 text-right text-lg font-bold text-neutral-900">{i.al_calice}</span>
                   </div>
-                  <p className="text-xs text-neutral-500 mt-1">
-                    {i.al_calice > 0 ? `di cui ${i.al_calice} al calice · ` : ""}€ {euro(i.valore)}
-                  </p>
+                  <p className="text-xs text-neutral-500 mt-1">Bottiglie: € {euro(i.valore)}</p>
                 </div>
               </li>
             ))}
           </ul>
           <p className="text-xs text-neutral-500 mt-4 pt-3 border-t border-neutral-100">
-            Totale {dati.totale_bottiglie} bt · € {euro(dati.totale_valore)} — conta chi ha registrato la vendita.
+            Totale: {dati.totale_bottiglie} bottiglie (€ {euro(dati.totale_valore)}) · {dati.totale_al_calice ?? 0} aperte al calice.
+            Classifica sulle bottiglie intere; «al calice» sono le bottiglie aperte per la mescita, non i calici serviti.
+            Conta chi ha registrato il movimento.
           </p>
         </>
       )}

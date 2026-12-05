@@ -3513,9 +3513,13 @@ def vendite_per_utente(
 
     Conta i movimenti VENDITA del periodo raggruppati per chi li ha registrati
     (`utente`, cioè l'utente TRGB con cui si è scaricata la bottiglia).
-    - bottiglie: somma delle qta (bottiglie intere + bottiglie aperte al calice);
-    - al_calice: la parte con marker [CALICI] nelle note;
-    - valore: qta × prezzo_unitario del movimento (snapshot, mig 129).
+    Due conti SEPARATI, mai sommati (decisione Marco 2026-12-05):
+    - bottiglie: bottiglie vendute intere (tutto ciò che non ha il marker [CALICI]);
+    - al_calice: bottiglie aperte per la mescita (marker [CALICI]): è la bottiglia
+      aperta, non il numero di calici versati, che TRGB non conosce;
+    - valore: qta × prezzo_unitario (snapshot, mig 129) delle sole bottiglie intere.
+      Le aperte al calice non hanno valore qui: il movimento porta il prezzo di carta
+      della bottiglia, non l'incasso dei calici.
     Le ATTIVAZIONI da residuo ([CALICI-RESIDUO], tipo MODIFICA) non sono vendite
     e restano fuori. Gli utenti sono contati così come sono scritti nel
     movimento: due utenti diversi restano due righe.
@@ -3533,15 +3537,16 @@ def vendite_per_utente(
         rows = conn.execute(
             f"""
             SELECT COALESCE(NULLIF(TRIM(m.utente), ''), '—') AS utente,
-                   COALESCE(SUM(m.qta), 0) AS bottiglie,
-                   COALESCE(SUM(CASE WHEN m.note LIKE '%[CALICI]%' THEN m.qta ELSE 0 END), 0) AS al_calice,
+                   COALESCE(SUM(CASE WHEN COALESCE(m.note, '') LIKE '%[CALICI]%' THEN 0 ELSE m.qta END), 0) AS bottiglie,
+                   COALESCE(SUM(CASE WHEN COALESCE(m.note, '') LIKE '%[CALICI]%' THEN m.qta ELSE 0 END), 0) AS al_calice,
                    COUNT(*) AS movimenti,
-                   ROUND(COALESCE(SUM(m.qta * COALESCE(m.prezzo_unitario, 0)), 0), 2) AS valore,
+                   ROUND(COALESCE(SUM(CASE WHEN COALESCE(m.note, '') LIKE '%[CALICI]%' THEN 0
+                                           ELSE m.qta * COALESCE(m.prezzo_unitario, 0) END), 0), 2) AS valore,
                    MAX(m.data_mov) AS ultima_vendita
             FROM vini_magazzino_movimenti m
             WHERE {" AND ".join(where)}
             GROUP BY COALESCE(NULLIF(TRIM(m.utente), ''), '—')
-            ORDER BY bottiglie DESC, valore DESC, utente ASC
+            ORDER BY bottiglie DESC, al_calice DESC, utente ASC
             """,
             params,
         ).fetchall()
@@ -3553,5 +3558,6 @@ def vendite_per_utente(
         "data_a": data_a,
         "items": items,
         "totale_bottiglie": sum(i["bottiglie"] for i in items),
+        "totale_al_calice": sum(i["al_calice"] for i in items),
         "totale_valore": round(sum(i["valore"] for i in items), 2),
     }

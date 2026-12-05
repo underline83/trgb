@@ -3,8 +3,8 @@
 
 const MODULE_VERSIONS = {
   vini: {
-    // 4.22 (2026-12-05): Vendite › «🏆 Classifica» — bottiglie registrate da ciascun utente nel periodo
-    //   (oggi, settimana, mese, date), di cui al calice e valore; GET /vini/magazzino/vendite-per-utente
+    // 4.22 (2026-12-05): Vendite › «🏆 Classifica» — per utente, nel periodo (oggi, settimana, mese, date),
+    //   bottiglie vendute intere e bottiglie aperte al calice: due numeri separati, mai sommati; GET /vini/magazzino/vendite-per-utente
     //   (ViniVendite 2.7). Nessuna migrazione.
     // 4.21 (2026-11-24): tag NFC sugli scaffali della cantina, come i ripiani dei frigo in cucina —
     //   /vini/cantina-mobile?posto=…&fila=… apre solo quella fila, ?posto=… lo scaffale, ?matrice=1 la matrice

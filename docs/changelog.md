@@ -7,13 +7,14 @@
 Marco (5/12): i ragazzi hanno una sfida in corso sulle bottiglie; vuole vedere in Vini › Vendite chi ne ha registrate quante.
 
 ### Aggiunto
-- `GET /vini/magazzino/vendite-per-utente?data_da=&data_a=` (`vini_magazzino_db.vendite_per_utente`): movimenti VENDITA del periodo raggruppati per `utente` — bottiglie, di cui al calice (`[CALICI]`), valore (qta × prezzo del movimento), ultima vendita. Ruoli: quelli del router (admin, sala, sommelier, capo sala).
-- `ViniVendite.jsx` 2.7: riquadro «🏆 Classifica» sotto i numeri — Oggi / Settimana (da lunedì) / Mese / Date…, medaglie ai primi tre, si aggiorna a ogni vendita registrata.
+- `GET /vini/magazzino/vendite-per-utente?data_da=&data_a=` (`vini_magazzino_db.vendite_per_utente`): movimenti VENDITA del periodo raggruppati per `utente` — **bottiglie intere** e **bottiglie aperte al calice** (`[CALICI]`) come due numeri separati, valore delle sole intere (qta × prezzo del movimento), ultima vendita. Ruoli: quelli del router (admin, sala, sommelier, capo sala).
+- `ViniVendite.jsx` 2.7: riquadro «🏆 Classifica» sotto i numeri — Oggi / Settimana (da lunedì) / Mese / Date…, due barre per persona (🍾 bottiglie, 🥂 al calice), ordine e medaglie sulle bottiglie intere, si aggiorna a ogni vendita registrata.
 
 ### Da sapere
+- **Bottiglie e calici non si sommano** (Marco, 5/12): «al calice» è la bottiglia aperta per la mescita, non i calici versati (TRGB non li conosce), e il movimento porta il prezzo di carta della bottiglia, non l'incasso dei calici: per questo il valore è solo sulle intere.
 - Conta **chi ha registrato** la vendita in TRGB, non chi ha servito il tavolo. Le attivazioni da residuo (`[CALICI-RESIDUO]`) non sono vendite e restano fuori.
 - Gli utenti sono contati come sono scritti nel movimento: «Paolino» e «paolo» sono due righe.
-- Nessuna migrazione. Provata la query sui dati veri (novembre: Paolino 159, paolo 74, iryna 16); pagina non provata a schermo.
+- Nessuna migrazione. Provata la query sui dati veri (novembre: Paolino 107 + 52 al calice, paolo 54 + 20, iryna 11 + 5); pagina non provata a schermo.
 - Visto guardando i dati: 3 vendite del 6/11 hanno la nota `[[object Object]]` (un oggetto finito nel campo note). Contano come bottiglia. Non corretto.
 
 ## 2026-12-04 — Dipendenti 2.49: Anagrafica, ruolo fuori elenco `[core]`
