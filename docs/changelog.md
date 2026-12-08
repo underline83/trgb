@@ -3,6 +3,14 @@
 
 ---
 
+## 2026-12-08 — Prenotazioni 2.84: «Arrivata il…» anche nell'Elenco `[core]`
+Marco: «mettilo anche nella visuale elenco, quando si apre il dettaglio (freccetta basso)».
+
+### Aggiunto
+- Elenco (`PrenotazioniPlanning.jsx` v1.24): a riga aperta, prima riga di «Dettagli», «🕓 Arrivata oggi alle 10:32 · da TheFork». Stesse funzioni di Servizio (`components/inserita.js`), stessi dati (`data_prenotazione`, `creato_da`) che il planning restituiva già. Solo frontend.
+
+---
+
 ## 2026-12-08 — Prenotazioni 2.83: Elenco sul telefono, il nome si legge intero `[core]`
 Marco (dall'iPhone): «se il nome è lungo per la schermata, anche cliccandoci sopra non si vede».
 

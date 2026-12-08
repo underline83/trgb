@@ -65,7 +65,7 @@ Home del wiki di progetto. Ogni pagina di `docs/` è elencata qui, per argomento
 - 📄 [modulo_sito.md](modulo_sito.md) — Visite del sito: viste e clic dal sito pubblico senza cookie, Statistiche › Sito, snippet `snippet/sito_visite.js`. Sito 1.0, dal 2026-10-23.
 - 📄 [modulo_selezioni.md](modulo_selezioni.md) — stub storico (rinominato in Vendite, NOMEN-1 2026-05-19).
 
-**Spec puntuali:** 📄 [spec_home_per_ruolo.md](spec_home_per_ruolo.md) (home differenziata per ruolo) · 📄 [spec_riconciliazione.md](spec_riconciliazione.md) (riconciliazione bancaria) · 📄 [spec_utenze.md](spec_utenze.md) (utenze multi-layout) · 📄 [spec_notifiche_push.md](spec_notifiche_push.md) (notifiche push sui dispositivi: PWA adesso, app nativa come obiettivo — fase 1) · 📄 [spec_vini_multifornitore.md](spec_vini_multifornitore.md) (vini da più fornitori, costo = ultimo pagato) · 📄 [spec_linea_cucina.md](spec_linea_cucina.md) (linea cucina: dal menu alla checklist agli ordini — proposta) · 📄 [refactor_anagrafiche_vini.md](refactor_anagrafiche_vini.md) (refactor anagrafiche vini). · 📄 [pec_archivio_spec.md](pec_archivio_spec.md) (archivio PEC automatico via IMAP — proposta, da sviluppare)
+**Spec puntuali:** 📄 [spec_home_per_ruolo.md](spec_home_per_ruolo.md) (home differenziata per ruolo) · 📄 [spec_riconciliazione.md](spec_riconciliazione.md) (riconciliazione bancaria) · 📄 [spec_utenze.md](spec_utenze.md) (utenze multi-layout) · 📄 [spec_notifiche_push.md](spec_notifiche_push.md) (notifiche push sui dispositivi: PWA adesso, app nativa come obiettivo — fase 1) · 📄 [spec_vini_multifornitore.md](spec_vini_multifornitore.md) (vini da più fornitori, costo = ultimo pagato) · 📄 [spec_linea_cucina.md](spec_linea_cucina.md) (linea cucina: dal menu alla checklist agli ordini — proposta) · 📄 [refactor_anagrafiche_vini.md](refactor_anagrafiche_vini.md) (refactor anagrafiche vini). · 📄 [pec_archivio_spec.md](pec_archivio_spec.md) (archivio PEC automatico via IMAP — proposta, da sviluppare) · 📄 [spec_app_attivazione_licenze.md](spec_app_attivazione_licenze.md) (app unica, attivazione col QR del locale, licenza a dispositivi — bozza, nessun codice) · 📄 [spec_console_centrale.md](spec_console_centrale.md) (console centrale TRGB: istanze, utenze, moduli, licenze e QR — disegno chiuso, nessun codice)
 
 ## 🚢 Deploy & infrastruttura
 
@@ -76,6 +76,7 @@ Home del wiki di progetto. Ogni pagina di `docs/` è elencata qui, per argomento
 - 📄 [sicurezza_backup.md](sicurezza_backup.md) — architettura backup post-incidente S60-INC1.
 - 📄 [ripristino_backup.md](ripristino_backup.md) — come si ripristina un DB, un file caricato o tutto il VPS dai backup.
 - 📄 [analisi_hardening_vps.md](analisi_hardening_vps.md) — analisi hardening del VPS Aruba.
+- 📄 [piano_frontend_statico.md](piano_frontend_statico.md) — frontend di produzione su build statica nginx (T.2b): piano, passaggio del 2026-12-02, Vite di riserva fino al 9/12.
 
 ## 🔍 Audit & analisi
 

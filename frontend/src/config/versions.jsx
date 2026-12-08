@@ -1043,7 +1043,8 @@ const MODULE_VERSIONS = {
     // 2.82 (2026-12-08): «Gourmantico» tra le occasioni del form, con etichetta 🎁 in Servizio, Elenco e Mappa.
     //   Archivio: la ricerca guarda anche l'occasione. Mig 265: occasione «Gourmantico» sulle vecchie che l'avevano in nota.
     // 2.83 (2026-12-08): Elenco sul telefono — il nome non sparisce più dietro le etichette e a scheda aperta si legge intero.
-    version: "2.83",
+    // 2.84 (2026-12-08): Elenco — a riga aperta, in «Dettagli», la stessa riga «Arrivata oggi alle 10:32 · da TheFork» di Servizio.
+    version: "2.84",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
