@@ -1,10 +1,11 @@
-// @version: v2.3 — ordinamento per data e ora del pasto o per data di inserimento, dal più recente o dal più vecchio (2026-11-27); v2.2 — su iPhone ricerca e filtri in cima (prima sotto i 1024 px non c'erano) ed elenco a schede al posto della tabella (2026-11-24); v2.1 — filtro stati dalla tabella stati (In opzione, Lista d'attesa) (2026-11-13) · v2.0 — spostato da Clienti a Prenotazioni › Archivio (redesign 2026-10-19), API /prenotazioni/archivio/ · v1.1-mattoni
+// @version: v2.4 — «inserita il / da» presi da components/inserita.js, gli stessi della scheda in Servizio (2026-12-08); v2.3 — ordinamento per data e ora del pasto o per data di inserimento, dal più recente o dal più vecchio (2026-11-27); v2.2 — su iPhone ricerca e filtri in cima (prima sotto i 1024 px non c'erano) ed elenco a schede al posto della tabella (2026-11-24); v2.1 — filtro stati dalla tabella stati (In opzione, Lista d'attesa) (2026-11-13) · v2.0 — spostato da Clienti a Prenotazioni › Archivio (redesign 2026-10-19), API /prenotazioni/archivio/ · v1.1-mattoni
 // Archivio prenotazioni: tutte, con filtri, ricerca, paginazione
 import React, { useState, useEffect, useCallback } from "react";
 import usePrenotazioniStati from "./components/statiPrenotazioni";
 import { useNavigate } from "react-router-dom";
 import { API_BASE, apiFetch } from "../../config/api";
 import PrenotazioniNav from "./PrenotazioniNav";
+import { inseritaIl, inseritaDa } from "./components/inserita";
 import { Btn, StatusBadge, EmptyState } from "../../components/ui";
 
 const PAGE_SIZE = 50;
@@ -40,18 +41,6 @@ const STATI_LABEL = {
 };
 
 // «Inserita»: giorno e ora in cui la prenotazione è entrata, e chi l'ha inserita
-const inseritaIl = (quando) => {
-  if (!quando) return "—";
-  const [g, o] = String(quando).split(/[ T]/);
-  const [a, m, d] = g.split("-");
-  return `${d}/${m}/${a}${o ? ` ${o.slice(0, 5)}` : ""}`;
-};
-const inseritaDa = (p) => {
-  if (p.creato_da === "thefork-api") return "da TheFork";
-  if (p.creato_da === "sito") return "dal sito";
-  if (p.creato_da) return `da ${p.creato_da}`;
-  return p.fonte === "thefork" || p.fonte === "widget" ? "da TheFork" : "";
-};
 
 export default function PrenotazioniArchivio() {
   const navigate = useNavigate();

@@ -70,8 +70,8 @@ def normalizza(numero: Optional[str], prefisso: Optional[str] = None) -> Optiona
     Con + o 00 davanti il prefisso è quello scritto; senza, è `prefisso`
     (quello scelto nell'elenco) o quello del locale.
 
-    >>> normalizza("0044 7700 900123")
-    '+447700900123'
+    >>> normalizza("0044 7700 900123"), normalizza("+0044 7700 900123")
+    ('+447700900123', '+447700900123')
     >>> normalizza("0039 340.123.4567"), normalizza("39 340 1234567"), normalizza("340-123-4567")
     ('+393401234567', '+393401234567', '+393401234567')
     >>> normalizza("035 123456"), normalizza("07700 900123", "+44")
@@ -80,7 +80,10 @@ def normalizza(numero: Optional[str], prefisso: Optional[str] = None) -> Optiona
     if not numero:
         return None
     grezzo = re.sub(r"[^\d+]", "", str(numero))
-    if grezzo.startswith("00"):
+    if grezzo.startswith("+"):
+        # «+0044…»: + e 00 scritti insieme. Nessun prefisso di paese comincia per 0.
+        grezzo = "+" + grezzo[1:].lstrip("0")
+    elif grezzo.startswith("00"):
         grezzo = "+" + grezzo[2:]
     if grezzo.startswith("+"):
         out = "+" + cifre(grezzo)

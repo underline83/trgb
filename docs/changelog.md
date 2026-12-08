@@ -3,6 +3,23 @@
 
 ---
 
+## 2026-12-08 — Prenotazioni 2.81: «Arrivata il…» nella scheda della prenotazione `[core]`
+Marco: «quando apro il dettaglio della prenotazione hai spazio per dirmi quando è arrivata?».
+
+### Aggiunto
+- Servizio e Mappa (`PrenotazioniServizio.jsx` v1.32): nella scheda aperta, sopra le caselle dello stato, una riga grigia «Arrivata oggi alle 10:32 · da TheFork» / «ieri alle 18:46 · da paolo» / «sab 5 dic alle 18:46 · dal sito». Legge `data_prenotazione` (per TheFork è il momento in cui il cliente ha prenotato) e `creato_da`, che il planning restituiva già. Nessun backend, nessuna migrazione.
+- `frontend/src/pages/prenotazioni/components/inserita.js` (nuovo): `inseritaIl`, `inseritaQuando`, `inseritaDa`. L'Archivio (v2.4) li prende da qui invece di tenerne una copia.
+
+- Form prenotazione (`PrenotazioniForm.jsx` v2.9), cliente nuovo: il prefisso scritto nel numero («+44…», «0044…») sposta da solo la tendina del paese e la lingua proposta; la tendina resta ferma (grigia) finché il prefisso è nel numero. Marco: aveva scritto un numero inglese e la tendina restava «Italia +39».
+
+### Corretto
+- `app/utils/telefono.normalizza`: «+0044…» (+ e 00 insieme) ora diventa «+44…»; prima si salvava «+0044…», numero che non esiste. Nessuna migrazione.
+
+### Non fatto
+- Nel form di modifica la riga non c'è: la scheda aperta basta. Se serve anche lì è una riga.
+
+---
+
 ## 2026-12-05 — Prenotazioni 2.80: avviso «senza posto» e cancellazione verso TheFork `[core]`
 Sabato 5/12 TheFork ha venduto quattro tavoli per il pranzo di domenica 6/12 e due per la cena quando i 13 tavoli dell'Osteria erano già tutti presi (49 coperti su 40 a pranzo, 45 a cena). Causa: l'online automatico era in «prova» (calcolava, non chiudeva) e a mano erano state chiuse solo le fasce 12:30–13:15. Marco: «avresti dovuto chiudere TheFork».
 

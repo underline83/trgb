@@ -1036,7 +1036,11 @@ const MODULE_VERSIONS = {
     //   «🚨 Senza posto» (campanello + push) quando da TheFork o dal sito arriva una prenotazione che nei tavoli non entra;
     //   «Cancellata» messa in TRGB su una prenotazione nata da TheFork ora la cancella anche su TheFork
     //   (interruttore thefork_cancella_native). Solo backend. Online automatico passato ad «attivo», 30 giorni (impostazioni).
-    version: "2.80",
+    // 2.81 (2026-12-08): Servizio e Mappa — nella scheda aperta della prenotazione «Arrivata oggi alle 10:32 · da TheFork»
+    //   (quando è stata presa e da chi). Solo frontend, il dato c'era già (`data_prenotazione`, `creato_da`).
+    //   Form: il prefisso scritto nel numero (+44, 0044, anche +0044) sposta da solo la tendina del paese e la lingua;
+    //   `telefono.normalizza` digerisce «+00…».
+    version: "2.81",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
