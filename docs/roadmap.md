@@ -858,6 +858,7 @@ Ordine dentro ogni fase: prima sola lettura → poi bozze (finiscono nelle Bozze
 | T.10 | Aruba snapshot manuale settimanale | XS | BASSA | "Da ricordare" — Marco gestisce manuale dal pannello |
 | T.11 | Status page pubblica status.tregobbi.it | M | BASSA | |
 | T.12 | API documentation Swagger UI | S | BASSA | |
+| T.13 | **Sezioni aperte e bozze** — passare da un modulo all'altro lasciando un lavoro a metà («Aperte ora» nel menu su telefono, schede sotto la testata su tablet; bozze automatiche da Prenotazioni, poi Comanda e Cucina) | L | 📝 SPEC 2026-12-08, nessun codice | [`spec_sezioni_aperte.md`](spec_sezioni_aperte.md). Chiesto da Marco l'8/12; 8 punti aperti suoi (P1–P8). `[core]` platform |
 
 ---
 

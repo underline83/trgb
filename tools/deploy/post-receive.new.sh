@@ -4,6 +4,7 @@
 # v2.1 (2026-12-02) — T.2b: dopo npm install builda il frontend e lo pubblica in
 # /var/www/trgb-app (tools/deploy/frontend_pubblica.sh). Vite dev resta di riserva
 # finché non si chiude la Fase 4 di docs/piano_frontend_statico.md.
+# v2.2 (2026-12-08) — Fase 4: tolto il restart di trgb-frontend (Vite spento).
 #
 # v2.0 (2026-05-05) — FIX issue 0.1.1: il working dir resta a HEAD vecchio
 # perché `git --git-dir=BARE --work-tree=WD checkout -f main` aggiorna i FILE
@@ -99,7 +100,9 @@ fi
 
 # ── Restart servizi ─────────────────────────────────────────────────────────
 echo "▶ Restart servizi..."
-sudo /bin/systemctl restart trgb-backend && sudo /bin/systemctl restart trgb-frontend
+# v2.2 (2026-12-08): Vite sul VPS è spento (Fase 4 di piano_frontend_statico.md).
+# Si riavvia solo il backend: un «restart trgb-frontend» qui lo riaccenderebbe.
+sudo /bin/systemctl restart trgb-backend
 
 echo "✅ Deploy completato. Commit: ${CURR:0:8}"
 echo ""

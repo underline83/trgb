@@ -14,6 +14,22 @@ Marco ha anticipato a stasera (mercoledì, chiuso). Fatto: build di prova pulita
 Passaggio fatto il 2/12 alle 20:32; pagina bianca fino all'1:23 del 3/12 (import circolare `vendor` ↔ `vendor-react`, corretto: vedi changelog 2026-12-03). All'1:27 Marco: «sembra ok».
 **Deciso da Marco (3/12):** «testiamo fino al 9 e il 9 spegniamo Vite». Fino a mercoledì 9 dicembre Vite resta acceso di riserva; il 9, se non ci sono stati problemi, Fase 4.
 
+## Stato al 2026-12-08 sera — Fase 4 PREPARATA (da eseguire: push + script)
+
+Marco, 8/12 a locale chiuso: «possiamo procedere» (un giorno prima del 9). Nessun problema segnalato sul frontend statico dal 3/12.
+
+Fatto nel repo (non ancora sul VPS):
+- `frontend/vite.config.js`: tolti il cerotto HMR (`hmr:false` + `ws:false` in `--mode vps`), la «revisione live» di `version.json` e `allowedHosts`. Build di prova fatta in una copia: passa, `version.json` giusto, controllo dei chunk verde.
+- `tools/deploy/post-receive.new.sh` → v2.2: riavvia solo `trgb-backend`.
+- `push.sh -f`: non riavvia più `trgb-frontend`; dopo `npm install` pubblica la build (`frontend_pubblica.sh`).
+- `tools/deploy/frontend_statico_chiudi.sh` (nuovo): controlla, installa l'hook v2.2, `systemctl disable --now trgb-frontend`, ricontrolla (8 controlli).
+
+Da fare, in quest'ordine (li lancia Marco):
+1. `./push.sh "[core] T.2b Fase 4: spegnimento Vite sul VPS"` — gira ancora l'hook vecchio, che riavvia Vite un'ultima volta: è atteso.
+2. `ssh -t trgb 'bash /home/marco/trgb/trgb/tools/deploy/frontend_statico_chiudi.sh'`
+
+Dopo l'esito verde restano i documenti: `deploy.md`, `installazione_nuovo_server.md`, T.2b in `roadmap.md`, §3.A di `analisi_hardening_vps.md`. `frontend_statico_indietro.sh` diventa storico (riaccendere Vite: `sudo systemctl enable --now trgb-frontend`). Il ramo `data.live` in `useUpdateChecker` resta come codice morto innocuo, da togliere con calma.
+
 ## Perché adesso
 
 1. **È il prerequisito dell'app** (Capacitor impacchetta una build, non un dev server). Il refactor monorepo R1–R8c è chiuso: questo è l'unico blocco tecnico rimasto prima di Capacitor.

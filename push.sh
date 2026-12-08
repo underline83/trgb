@@ -561,8 +561,8 @@ if $SYNC_FULL; then
     cd $VPS_DIR
     $VENV/bin/pip install -r requirements.txt -q 2>&1 | tail -1
     cd $VPS_DIR/frontend && npm install --silent 2>&1 | tail -1
+    cd $VPS_DIR && bash tools/deploy/frontend_pubblica.sh
     sudo /bin/systemctl restart trgb-backend
-    sudo /bin/systemctl restart trgb-frontend
     echo 'OK'
   " 2>&1)
   if echo "$FULL_OUT" | grep -q "OK"; then

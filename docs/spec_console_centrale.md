@@ -76,21 +76,22 @@ Non tiene: utenti dei locali, PIN, clienti, prenotazioni, incassi. Mostra solo d
 |---|---|
 | K1 Elenco istanze | stato, versione, dispositivi, moduli, scadenza a colpo d'occhio |
 | K2 Scheda istanza | interruttori dei moduli, licenza, posti, QR, salute (backup, ultimo battito) |
-| K3 Utenti dell'istanza | elenco letto dal locale; crea, cambia ruolo, azzera PIN |
+| ~~K3 Utenti dell'istanza~~ | TOLTA il 2026-12-08 (vedi §14): gli utenti li sistema il tecnico dentro il locale |
 | K4 Nuova istanza | registra un'istanza già installata e le dà chiave e licenza |
 | K5 Registro | tutte le azioni, filtrabili per istanza |
-| K6 Operatori | chi entra nella console |
+| K6 Operatori | chi entra nella console; PIN generale del tecnico |
+| K7 Pacchetti | i gruppi di moduli che si vendono insieme |
 
 ## 8. Ordine dei lavori proposto
 
 | Fase | Cosa | Tocca l'osteria? |
 |---|---|---|
-| 0 | Schermate K1–K6 da guardare | no |
+| 0 | Schermate da guardare — FATTE come mockup il 2026-12-07/08 (§14) | no |
 | 1 | Moduli a caldo nell'istanza, leggendo ancora il file locale | sì, senza cambiare comportamento |
 | 2 | Console minima: istanze + battito, in sola lettura | solo il battito |
 | 3 | Istanza pulita accesa: è la prima «cliente» della console | no |
 | 4 | Licenza dal centro: moduli e scadenza, provati sulla pulita | no |
-| 5 | Utenti dalla console (K3) | no, finché non si collega |
+| 5 | ~~Utenti dalla console (K3)~~ → utente «tecnico» e assistenza nell'istanza (richiesta dell'admin, chiusura, avviso, registro) | no, finché non si collega |
 | 6 | Istanza demo | no |
 | 7 | QR e posti dei dispositivi → si entra nella spec dell'app | — |
 | 8 | L'osteria passa sotto la console | sì |
@@ -103,6 +104,7 @@ L'osteria entra per ultima: prima la console si prova su pulita e demo.
 - **Q2. Console irraggiungibile.** Conseguenza di Q1: la data di scadenza sta scritta nella copia della licenza, quindi il locale sa da solo quando scade anche se la console non risponde. Proposta: la copia vale fino alla sua data; il rinnovo invece ha bisogno che la console sia raggiungibile. Da confermare.
 - **Q3. DECISO (Marco, 2026-12-07):** «al momento sicuramente solo io». Un solo operatore, Marco. Scelta tecnica di Claude: gli operatori sono comunque un elenco (con un solo nome dentro), così aggiungerne uno domani non richiede di rifare la console; l'accesso è più forte del PIN del gestionale.
 - **Q4. DECISO (Marco, 2026-12-07: «sono d'accordo sulla seconda strada»):** la console entra in un locale «come» un suo utente SOLO se l'admin del locale lo consente: un interruttore «consenti assistenza» nel gestionale del locale, a tempo. Senza consenso la console vede solo lo stato dell'istanza (versione, licenza, dispositivi, conteggi), mai i dati. Ogni ingresso resta nel registro del locale. Scartate: entrare quando si vuole con solo il registro; non entrare mai.
+  - **Precisato (Marco, 2026-12-08):** «tutte le nuove istanze hanno un utente "tecnico" che entra con un PIN proprio, ma autorizzato dalla richiesta dell'assistenza da parte degli admin del singolo locale». Quindi NON si entra «come» un utente del locale: ogni istanza nasce con un utente «tecnico» suo, col suo PIN, chiuso finché un admin di quel locale non chiede assistenza. Nel registro del locale le sue azioni compaiono a nome «tecnico», come quelle di ogni altro utente. **PIN del tecnico (Marco, 2026-12-08):** «è lo stesso ma può essere diverso, il giorno che avessi tecnici diversi potrei dare io dei pin diversi in base al lavoro da gestire» — di base un PIN generale uguale per tutte le istanze; dalla console (K2, «Dai un PIN diverso») Marco può assegnarne uno diverso a un singolo locale. Il PIN da solo non apre: serve sempre la richiesta dell'admin. **Apertura e chiusura (Marco, 2026-12-08):** «resta aperta finché l'admin locale non la chiude, se il tecnico la chiude prima rimane chiusa, se il tecnico "non ha finito" ma l'admin decide di chiudere, chiude» — NESSUNA scadenza a tempo (supera «a tempo» scritto sopra il 7 dicembre). La chiude l'admin quando vuole, anche col tecnico dentro: il tecnico esce subito. Se la chiude il tecnico resta chiusa: per rientrare serve una nuova richiesta dell'admin. Da decidere: cosa può fare il tecnico (ruolo); se conta nei posti dispositivo. **Avviso «Assistenza aperta» nel locale (Marco, 2026-12-08: «forse ci sta?» — orientato a sì, consigliato da Claude, non ancora un sì pieno):** mentre l'assistenza è aperta gli admin del locale vedono un avviso fisso col tasto per chiuderla; serve perché senza scadenza a tempo un'assistenza dimenticata resterebbe aperta per sempre.
 - **Q5. DECISO (Marco, 2026-12-07: «se riusciamo già la seconda sarebbe un grande passo»):** l'istanza nuova si crea dalla console con un tasto. Come, secondo Claude (vedi §12): un unico script d'installazione sul server, che fa sempre gli stessi passi; il tasto lo lancia. Vale per istanze sullo STESSO server e con indirizzo sotto un dominio nostro (es. `nome.trgb.it`); un server nuovo o un dominio del cliente restano passi a mano. Lo script si scrive e si collauda creando la pulita e la demo, poi si attacca al tasto.
 - **Q6. DECISO (Marco, 2026-12-07: «metti la terza, ma sicuramente sono dei pacchetti a gruppo»):** i moduli si vendono a pacchetti (gruppi), con la possibilità di aggiungere o togliere un modulo singolo. Il pacchetto è il modo normale di vendere; sotto restano gli interruttori dei singoli moduli. La console tiene l'elenco dei pacchetti (nome + moduli compresi), modificabile, non scritto nel codice. Quali moduli stanno in quale pacchetto: da definire con Marco.
 - **Q7. PROPOSTO da Claude, non contestato:** la console vive su `console.trgb.it`, per ora sullo stesso server, costruita per poter essere spostata. Le istanze create dal tasto nascono come `nomelocale.trgb.it` (approvato).
@@ -130,12 +132,37 @@ Claude ha messo sul tavolo quattro dubbi; Marco: «non cambio il piano, voglio u
 | **Dipendenti e turni** | dipendenti | deciso |
 | **Prenotazioni e clienti** | prenotazioni + clienti, **con dentro posta e WhatsApp** | deciso |
 | **Sito e comunicazioni** | sito (visite del sito) + comunicazioni (newsletter e campagne) | deciso |
-| Cucina | ricette, cucina (scorte, frigoriferi, produzioni), menu e carta, task manager / HACCP | proposta di Claude, non contestata |
-| Amministrazione | acquisti, banca, controllo di gestione, pratiche | proposta di Claude, non contestata |
+| **Cucina** | ricette, cucina (scorte, frigoriferi, produzioni), menu e carta, task manager / HACCP | proposta di Claude, **confermata da Marco il 2026-12-08** |
+| **Amministrazione** | acquisti, banca, controllo di gestione, pratiche | proposta di Claude, **confermata da Marco il 2026-12-08** |
 
 **Precisazione di Marco (2026-12-07, dopo aver saputo che posta e WhatsApp oggi stanno dentro Clienti):** «ok non staccarli, mail e WA restano inclusi in quel pacchetto. E sito e comunicazioni stanno con le newsletter e le campagne.» Quindi niente lavoro di separazione nel codice: i pacchetti ricalcano i moduli come sono oggi. Il pacchetto «Marketing» che aveva ipotizzato non nasce come pacchetto a parte: il suo contenuto è già in «Prenotazioni e clienti» (posta, WhatsApp) e in «Sito e comunicazioni» (newsletter, campagne).
 
 **Minimo di vendita (Marco, 2026-12-07):** «il minimo sarà sempre 2 pacchetti: Base + Cassa; Base + Cantina; Base + ecc.» Una licenza ha sempre il Base più almeno un altro pacchetto. La console non lascia salvare una licenza col solo Base, né togliere l'ultimo pacchetto a un'istanza attiva (per fermare un cliente ci sono «Sospendi con preavviso» e «Blocca subito»).
+
+## 14. Le schermate disegnate (2026-12-07 / 08)
+
+Mockup su tela Claude «Console TRGB — scheda di un'istanza» (https://claude.ai/artifact/9gbLVUZGyNaSoubWRSiczR): K1 elenco istanze, K2 scheda di un'istanza, K4 nuova istanza, K5 registro, K6 operatori, K7 pacchetti (coi nomi veri dei moduli letti da `core/moduli/*/module.json`). Dati inventati. Il giro delle schermate è completo.
+
+Scelte di Marco:
+
+- **K2 — moduli singoli dietro il link «Moduli uno per uno»** (2026-12-07): nella scheda si vedono solo i pacchetti.
+- **K1 — niente fascia «Da guardare» in cima** (2026-12-08): lo stato sta scritto su ogni riga.
+- **Utente «tecnico» in ogni istanza** (2026-12-08): vedi Q4. Nei mockup: K4 lo crea tra i passi, K2 lo conta a parte negli Utenti, K5 mostra «Il tecnico è entrato / è uscito».
+- **K4 — primo admin con PIN provvisorio** (2026-12-08): la console lo mostra una volta sola alla creazione; vale solo per il primo accesso e va cambiato subito; la console non conosce mai il PIN definitivo. Al cliente si consegnano separati QR e PIN. In K2 c'è «Rigenera PIN provvisorio» finché il primo admin non è entrato. Perché: il QR è stampato o inoltrato, e col solo nome il primo che lo inquadra diventerebbe admin. NON chiude P6 di `spec_app_attivazione_licenze.md`: P6 chiede se OGNI dispositivo nuovo, dopo il QR, deve avere il PIN di un admin; qui è deciso solo come nasce il primo admin. P6 resta aperto.
+
+- **K3 — Utenti TOLTA dalla console (Marco, 2026-12-08: «ok»):** con l'utente «tecnico» la console non ha più niente da mostrare sugli utenti; il tecnico entra nel TRGB del locale e li sistema con la pagina utenti che c'è già. Alla console resta solo il conteggio (in K2). Nomi e PIN non escono mai dal locale. Va tolta anche dall'elenco di §7 e dall'ordine dei lavori di §8 (fase «utenti»).
+- **K6 — Operatori disegnata** (2026-12-08): elenco di chi entra nella console (solo Marco, proprietario non rimovibile, «Aggiungi operatore»), PIN generale del tecnico con «Cambia PIN generale», locali con PIN diverso, assistenze aperte adesso.
+- **Accesso alla console (Marco, 2026-12-08): «per ora solo PIN»** — niente secondo fattore per ora. Nota: in §10 Rischi c'era «accesso forte per gli operatori»; resta come rafforzamento futuro, non è nel primo giro.
+
+Proposte di Claude nei mockup, non ancora confermate da Marco:
+
+- pagine pubbliche accese per 30 giorni dopo la scadenza (il numero è solo un esempio, da decidere; va comunque nella licenza, non nel codice);
+- alla creazione, scelta «vuota / con i dati finti della demo»;
+- l'indirizzo `nome.trgb.it` non si cambia dopo la creazione;
+- K6: cambiando il PIN generale la console lo consegna a tutti i locali che usano quello generale, e un tecnico già dentro non viene buttato fuori; riquadro «Assistenze aperte adesso»;
+- K5: finestra di 30 giorni nel registro (quanto tenerlo non è deciso);
+- K7: tasto «Modifica» su ogni pacchetto e regola «spostare un modulo cambia subito tutti i locali che li hanno, la console prima dice quali»;
+- tasti «Bussa ora», «Apri il locale», «Cambia preavviso», «Cambia numero» (dispositivi), «Prova senza creare».
 
 ## 10. Rischi
 

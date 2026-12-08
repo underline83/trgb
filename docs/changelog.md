@@ -3,6 +3,22 @@
 
 ---
 
+## 2026-12-08 — T.2b Fase 4: spegnimento di Vite sul VPS (preparato) `[core]`
+Marco a locale chiuso: «possiamo procedere». Chiude il passaggio al frontend statico del 2/12.
+
+### Cambiato
+- `frontend/vite.config.js`: tolti il cerotto HMR del 2026-12-01 (`hmr:false` + `ws:false` in `--mode vps`), la «revisione live» di `version.json` e `allowedHosts`. Il dev server resta solo per il Mac.
+- `tools/deploy/post-receive.new.sh` v2.2: riavvia solo `trgb-backend` (un restart di `trgb-frontend` lo riaccenderebbe).
+- `push.sh -f`: niente più restart di `trgb-frontend`; dopo `npm install` pubblica la build.
+
+### Aggiunto
+- `tools/deploy/frontend_statico_chiudi.sh`: da lanciare una volta sul VPS dopo il push. Controlla prima, poi installa l'hook v2.2 e fa `systemctl disable --now trgb-frontend`, poi 8 controlli.
+
+### Verificato
+- Build di prova con la config nuova in una copia: passa, `version.json` corretto, `frontend_controlla_build.mjs` verde (22 chunk). Non provato: lo script sul VPS (lo lancia Marco).
+
+---
+
 ## 2026-12-08 — Prenotazioni 2.84: «Arrivata il…» anche nell'Elenco `[core]`
 Marco: «mettilo anche nella visuale elenco, quando si apre il dettaglio (freccetta basso)».
 

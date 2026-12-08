@@ -17,31 +17,18 @@ function readAppVersion() {
 }
 const APP_VERSION = readAppVersion();
 
-// Plugin: serve /version.json con il timestamp corrente
-// - Dev mode (VPS): middleware serve la risposta dinamicamente
-// - Build mode: scrive version.json nella cartella dist
+// Plugin: serve /version.json con il timestamp della build
+// - Dev (solo sul Mac, `npm run dev`): il middleware risponde al volo
+// - Build (produzione, dal 2026-12-02 frontend statico): scrive version.json in dist
+// 2026-12-08 — tolta la «revisione live» del 2026-12-01: serviva quando in
+// produzione girava il dev server di Vite (--mode vps). Ora ogni push fa una
+// build nuova, quindi `version` cambia da sola e il banner «aggiornamento
+// disponibile» torna al confronto semplice su `version`.
 function versionJsonPlugin() {
-  // «revisione»: in produzione su dev server (--mode vps) cambia ogni volta che
-  // un push tocca i sorgenti del frontend (2026-12-01). BUILD_VERSION da sola
-  // cambia solo quando Vite riparte, quindi dopo un push normale il banner
-  // «aggiornamento disponibile» non usciva mai. Con `live: true` il client
-  // confronta con la revisione vista all'apertura (useUpdateChecker).
-  let revisione = BUILD_VERSION;
-  let live = false;
-  const payload = () =>
-    JSON.stringify({ version: revisione, built: new Date().toISOString(), ...(live ? { live: true } : {}) });
+  const payload = () => JSON.stringify({ version: BUILD_VERSION, built: new Date().toISOString() });
   return {
     name: "version-json",
-    // Dev server: middleware intercetta /version.json prima di public/
     configureServer(server) {
-      live = server.config.mode === "vps";
-      if (live) {
-        const sorgente = (f) =>
-          /[\\/]frontend[\\/](src|public)[\\/]/.test(f) || /[\\/]frontend[\\/]index\.html$/.test(f);
-        server.watcher.on("all", (_evento, file) => {
-          if (file && sorgente(file)) revisione = `${BUILD_VERSION}.${Date.now()}`;
-        });
-      }
       server.middlewares.use("/version.json", (_req, res) => {
         res.setHeader("Content-Type", "application/json");
         res.setHeader("Cache-Control", "no-cache, no-store");
@@ -74,7 +61,7 @@ function htmlVersionInjectorPlugin() {
   };
 }
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   plugins: [react(), versionJsonPlugin(), htmlVersionInjectorPlugin()],
 
   // Inietta costanti globali in tutto il codice JS
@@ -119,23 +106,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
 
+  // Dev server: solo sul Mac. In produzione nginx serve la build statica
+  // (/var/www/trgb-app); il cerotto HMR del 2026-12-01 per --mode vps è stato
+  // tolto il 2026-12-08 con lo spegnimento di Vite sul VPS.
   server: {
     host: "127.0.0.1",
     port: 5173,
-    allowedHosts: ["app.tregobbi.it", "prenota.tregobbi.it"], // prenota.* = solo la pagina di prenotazione
-
-    // 2026-12-01 — in produzione (--mode vps) niente collegamento HMR: quando
-    // cadeva (iPhone in secondo piano, push) il client di Vite ricaricava la
-    // pagina da solo e si perdeva il lavoro a metà. Cerotto fino a T.2b
-    // (frontend statico). Dopo un push esce il banner «aggiornamento disponibile»
-    // (version.json «live», vedi versionJsonPlugin) e ricarica chi sta usando.
-    hmr: mode === "vps" ? false : true,
-    // hmr:false da solo NON basta (verificato 2026-12-01 sul client servito):
-    // il client apre comunque il WebSocket e alla caduta fa location.reload().
-    // ws:false spegne il server WebSocket: il client non si collega mai, quindi
-    // non ha niente da «perdere» e non ricarica. (In console resta un errore
-    // «[vite] failed to connect to websocket»: è atteso.)
-    ...(mode === "vps" ? { ws: false } : {}),
 
     watch: {
       ignored: [

@@ -1,6 +1,12 @@
 # TRGB — Briefing sessione
 
+**Spec nuova da guardare (2026-12-08)**: `docs/spec_sezioni_aperte.md` — sezioni aperte e bozze, per passare da un modulo all'altro lasciando un lavoro a metà (Marco: dalla cassa alle prenotazioni). Forma scelta: «Aperte ora» nel menu su telefono, schede sotto la testata su tablet. 8 punti aperti suoi (P1–P8). NESSUN codice. Roadmap T.13.
+
 **Spec nuova da guardare (2026-12-07)**: `docs/spec_console_centrale.md` — console centrale di chi vende TRGB (istanze, licenze, moduli a caldo, utenti che restano nei locali, QR). Viene PRIMA dei lavori dell'app. Tre scelte tecniche prese da Claude su delega di Marco, 8 punti aperti suoi (Q1–Q8). NESSUN codice.
+
+**Vite sul VPS, 2026-12-08 sera**: Fase 4 di `docs/piano_frontend_statico.md` PREPARATA nel repo (vite.config ripulito, hook v2.2, `push.sh -f`, script `tools/deploy/frontend_statico_chiudi.sh`). Mancano i due comandi di Marco: push, poi lo script sul VPS. Finché lo script non è verde, Vite è ancora acceso. Dopo: aggiornare `deploy.md`, `installazione_nuovo_server.md`, roadmap T.2b, hardening §3.A.
+
+**Console, aggiornamento 2026-12-08**: giro delle schermate FATTO come mockup (sei: elenco istanze, scheda, nuova istanza, registro, operatori, pacchetti — tela https://claude.ai/artifact/9gbLVUZGyNaSoubWRSiczR, dettagli in §14 della spec). Decisioni nuove di Marco: primo admin con PIN provvisorio; utente «tecnico» in ogni istanza (PIN generale, diverso per locale se serve; entra solo su richiesta di un admin; l'assistenza non scade a tempo, la chiude l'admin o il tecnico); console con solo PIN per ora; schermata Utenti tolta dalla console; pacchetti Cucina e Amministrazione confermati. Ancora aperti: giorni delle pagine pubbliche dopo la scadenza, durata del registro, avviso «Assistenza aperta» (orientato a sì), cosa può fare il tecnico, P1–P9 della spec dell'app. NESSUN codice. Q: #498, #499, #494.
 
 **Da pushare — Prenotazioni 2.84, «Arrivata il…» anche nell'Elenco (2026-12-08)** `[core]`: a riga aperta (freccetta), prima riga di «Dettagli». File: `PrenotazioniPlanning.jsx` 1.24, `versions.jsx`, changelog, `modulo_prenotazioni.md` (C-P-076). Solo frontend. **Dopo il push**: Ctrl+Shift+R → Elenco → apri una riga. Non provata a schermo.
 
