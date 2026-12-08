@@ -2904,8 +2904,8 @@ def archivio_prenotazioni(
             where.append("p.data_pasto <= ?"); params.append(data_a)
         if q:
             where.append("(c.nome LIKE ? OR c.cognome LIKE ? OR c.nome2 LIKE ? OR c.cognome2 LIKE ? "
-                         "OR p.nota_ristorante LIKE ? OR p.nota_cliente LIKE ?)")
-            params.extend([f"%{q}%"] * 6)
+                         "OR p.nota_ristorante LIKE ? OR p.nota_cliente LIKE ? OR p.occasione LIKE ?)")
+            params.extend([f"%{q}%"] * 7)
         where_sql = " AND ".join(where) if where else "1=1"
         totale = conn.execute(
             f"SELECT COUNT(*) FROM clienti_prenotazioni p LEFT JOIN clienti c ON c.id = p.cliente_id WHERE {where_sql}",

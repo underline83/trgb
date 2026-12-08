@@ -1040,7 +1040,10 @@ const MODULE_VERSIONS = {
     //   (quando è stata presa e da chi). Solo frontend, il dato c'era già (`data_prenotazione`, `creato_da`).
     //   Form: il prefisso scritto nel numero (+44, 0044, anche +0044) sposta da solo la tendina del paese e la lingua;
     //   `telefono.normalizza` digerisce «+00…».
-    version: "2.81",
+    // 2.82 (2026-12-08): «Gourmantico» tra le occasioni del form, con etichetta 🎁 in Servizio, Elenco e Mappa.
+    //   Archivio: la ricerca guarda anche l'occasione. Mig 265: occasione «Gourmantico» sulle vecchie che l'avevano in nota.
+    // 2.83 (2026-12-08): Elenco sul telefono — il nome non sparisce più dietro le etichette e a scheda aperta si legge intero.
+    version: "2.83",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1229,6 +1232,7 @@ const MODULE_VERSIONS = {
   },
   sistema: {
     // 6.28 (2026-12-04): mig 264 — turni_ore_mese + turni_ore_mese_correzioni («Ore del mese» per lo studio paghe) e festivi in dipendenti_settings.
+    // 6.29 (2026-12-08): mig 265 — occasione «Gourmantico» sulle prenotazioni vecchie che l'avevano solo in nota.
     // 6.27 (2026-12-03): mig 263 — email_posta_stati (stato degli scambi di posta: da guardare / tocca a me / aspetto loro / chiusa).
     // 6.26 (2026-12-02): mig 262 — email_posta_gestite («✓ Gestita» sulle mail delle altre caselle); sotto-modulo nuovo clienti/posta_pec.
     // 6.25 (2026-12-02): sotto-modulo nuovo clienti/posta_mia («Posta · casella personale») — caselle di posta legate a un utente. Nessuna migrazione.
@@ -1434,7 +1438,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.28",
+    version: "6.29",
     label: "Sistema",
     status: "stabile",
     color: "green",

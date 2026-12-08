@@ -1,4 +1,4 @@
-// @version: v1.3 — etichetta dell'occasione (🎂 Compleanno, 🎓 Laurea…) subito dopo il nome, prima era testo grigio (2026-12-04); v1.2 — etichetta «Preventivo · Jolly» che apre il preventivo (2026-11-29); v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
+// @version: v1.4 — occasione «Gourmantico» col suo simbolo 🎁 (2026-12-08); v1.3 — etichetta dell'occasione (🎂 Compleanno, 🎓 Laurea…) subito dopo il nome, prima era testo grigio (2026-12-04); v1.2 — etichetta «Preventivo · Jolly» che apre il preventivo (2026-11-29); v1.1 — etichetta «libera entro HH:MM» (primo turno) e «2° turno» (2026-11-28); v1.0 — etichette accanto al nome del cliente, uguali in Planning e in Servizio (2026-11-26; prima stavano dentro PrenotazioniPlanning.jsx)
 // Modulo: prenotazioni
 import React from "react";
 import Tooltip from "../../../components/Tooltip";
@@ -22,6 +22,7 @@ export const liberaEntro = (pren) => {
 // Occasione della prenotazione (compleanno, laurea…): simbolo + testo. Il testo è libero e da TheFork
 // può arrivare in inglese («birthday»): si riconosce dalla parola, il resto prende 🎉 e resta com'è scritto.
 const OCCASIONI_NOTE = [
+  [/gourmant/i, "🎁", "Gourmantico"],
   [/comple|birthday/i, "🎂", "Compleanno"],
   [/annivers/i, "💍", "Anniversario"],
   [/laurea|graduat/i, "🎓", null],

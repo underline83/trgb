@@ -3,6 +3,23 @@
 
 ---
 
+## 2026-12-08 — Prenotazioni 2.83: Elenco sul telefono, il nome si legge intero `[core]`
+Marco (dall'iPhone): «se il nome è lungo per la schermata, anche cliccandoci sopra non si vede».
+
+### Corretto
+- Elenco, scheda del telefono (`PrenotazioniPlanning.jsx` v1.23): il nome tiene sempre un minimo di spazio; se le etichette («da confermare su TheFork», «da mandare») non glielo lasciano va a capo sotto, invece di ridursi a «Ivan …» o sparire. A scheda aperta non è più tagliato: va a capo e si legge tutto.
+- Solo frontend, nessuna migrazione. Non provato a schermo.
+
+## 2026-12-08 — Prenotazioni 2.82: «Gourmantico» tra le occasioni `[core]`
+Marco: «tra i tag occasione aggiungiamo Gourmantico».
+
+### Aggiunto
+- Form prenotazione (`PrenotazioniForm.jsx` v2.10): «Gourmantico» nella tendina Occasione.
+- Etichetta (`EtichetteCliente.jsx` v1.4): l'occasione Gourmantico esce come «🎁 Gourmantico» in Servizio, Elenco e Mappa.
+- Archivio (`prenotazioni_router.py`): la ricerca guarda anche l'occasione, oltre a nomi e note.
+- Migrazione 265 (sistema 6.29): occasione «Gourmantico» sulle prenotazioni vecchie che l'avevano solo in nota (≈896 dal 2024), solo dove l'occasione era vuota; le note restano.
+- Il widget pubblico (`Prenota.jsx`) non cambia.
+
 ## 2026-12-08 — Prenotazioni 2.81: «Arrivata il…» nella scheda della prenotazione `[core]`
 Marco: «quando apro il dettaglio della prenotazione hai spazio per dirmi quando è arrivata?».
 
