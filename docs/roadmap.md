@@ -847,7 +847,7 @@ Ordine dentro ogni fase: prima sola lettura → poi bozze (finiscono nelle Bozze
 |----|------|--------|-------|------|
 | T.1 | Health check endpoint /health + UptimeRobot | S | ALTA | Monitor esterno |
 | T.2 | K-tris: 3 path PDF cedolini → tenant_dir() (residuo K-bis) | M | ALTA | Da R6.5 |
-| T.2b | **Frontend statico (Vite dev → build) in produzione** | M | **ALTA** | Vedi [`analisi_hardening_vps.md §3.A`](analisi_hardening_vps.md) + memoria `project_frontend_statico_pianificato`. Sourcemap chiusi, perf migliore, no SPF Vite crash. Pianificato primo mercoledì libero, ~3-4h con fallback Vite per 24h. Pre-requisito Capacitor (Scenario B App Store). **2026-12-02: primo della fila (Marco) — piano in [`piano_frontend_statico.md`](piano_frontend_statico.md).** |
+| T.2b | ✅ **Frontend statico (Vite dev → build) in produzione** — FATTO il 2026-12-02 (build statica servita da nginx in `/var/www/trgb-app`) e CHIUSO il 2026-12-08 (Vite spento e disattivato sul VPS: `systemctl disable --now trgb-frontend`). Vedi `piano_frontend_statico.md`. | M | **FATTO** | Vedi [`analisi_hardening_vps.md §3.A`](analisi_hardening_vps.md) + memoria `project_frontend_statico_pianificato`. Sourcemap chiusi, perf migliore, no SPF Vite crash. Pianificato primo mercoledì libero, ~3-4h con fallback Vite per 24h. Pre-requisito Capacitor (Scenario B App Store). **2026-12-02: primo della fila (Marco) — piano in [`piano_frontend_statico.md`](piano_frontend_statico.md).** |
 | T.3 | Banner "nuova versione disponibile" FE (polling BUILD_VERSION) | S | MEDIA | |
 | T.4 | WAL mode coverage 6 DB rimanenti (batch cleanup) | S | MEDIA | |
 | T.5 | Migrazioni unificate ai 9 DB non-foodcost | M | MEDIA | |

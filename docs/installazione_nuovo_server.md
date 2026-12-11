@@ -161,7 +161,7 @@ DOMAIN=<DOMAIN>
 PROBE_URL=https://<DOMAIN>/
 
 BACKEND_SERVICE=trgb-backend
-FRONTEND_SERVICE=trgb-frontend
+FRONTEND_SERVICE=trgb-frontend   # dal 2026-12-08 sul VPS dell'osteria questo servizio è spento: il frontend è una build statica in /var/www/trgb-app (vedi piano_frontend_statico.md). Un server nuovo NON ha bisogno del servizio.
 BACKEND_PORT=8000
 
 TRGB_UPLOADS_DIR=/home/<USER>/trgb_uploads

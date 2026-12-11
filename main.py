@@ -709,8 +709,17 @@ _mount_log_skipped = []
 
 
 def _mount(router_file: str, router, **kwargs) -> None:
-    """Monta un router solo se il modulo associato è attivo per il locale."""
-    if module_loader.is_router_active(router_file):
+    """Monta un router solo se il modulo associato è attivo per il locale.
+
+    2026-12-09 (moduli a caldo, module_loader v1.1): davanti al router va il
+    «portiere», che a ogni richiesta chiede se il modulo è attivo adesso.
+    Con TRGB_MODULI_PORTIERE=registra (default) si monta come prima e il
+    portiere scrive soltanto; con =blocca si monta tutto e decide lui.
+    """
+    if module_loader.router_da_montare(router_file):
+        portiere = module_loader.dipendenze_per(router_file)
+        if portiere:
+            kwargs["dependencies"] = list(kwargs.get("dependencies") or []) + portiere
         app.include_router(router, **kwargs)
         _mount_log_active.append(router_file)
     else:

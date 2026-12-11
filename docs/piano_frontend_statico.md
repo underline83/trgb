@@ -14,7 +14,11 @@ Marco ha anticipato a stasera (mercoledì, chiuso). Fatto: build di prova pulita
 Passaggio fatto il 2/12 alle 20:32; pagina bianca fino all'1:23 del 3/12 (import circolare `vendor` ↔ `vendor-react`, corretto: vedi changelog 2026-12-03). All'1:27 Marco: «sembra ok».
 **Deciso da Marco (3/12):** «testiamo fino al 9 e il 9 spegniamo Vite». Fino a mercoledì 9 dicembre Vite resta acceso di riserva; il 9, se non ci sono stati problemi, Fase 4.
 
-## Stato al 2026-12-08 sera — Fase 4 PREPARATA (da eseguire: push + script)
+## CHIUSO il 2026-12-08 alle 23:07 — Vite spento
+
+Push `a4145469` alle 23:05, build nuova pubblicata dal VPS alle 23:06, poi Marco ha lanciato `frontend_statico_chiudi.sh`: «vite spento». Visto da fuori da Claude: app, prenota, backend e i 13 file della pagina rispondono 200; `version.json` senza più `live`. L'uscita dello script non è stata incollata in chat: l'esito è quello riferito da Marco. Documenti aggiornati: `deploy.md`, `installazione_nuovo_server.md`, `roadmap.md` (T.2b), `analisi_hardening_vps.md` §3.A. Resta, con calma: togliere il ramo morto `data.live` in `useUpdateChecker` e `trgb-frontend` dalla riga sudoers.
+
+## Stato al 2026-12-08 sera — Fase 4 com'era stata preparata
 
 Marco, 8/12 a locale chiuso: «possiamo procedere» (un giorno prima del 9). Nessun problema segnalato sul frontend statico dal 3/12.
 

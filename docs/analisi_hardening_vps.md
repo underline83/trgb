@@ -15,7 +15,7 @@
 **Sottodomini gia' attivi sul VPS Aruba (80.211.131.156):**
 
 - `trgb.tregobbi.it` → nginx → `127.0.0.1:8000` → uvicorn FastAPI (servizio `trgb-backend`)
-- `app.tregobbi.it` → nginx → `127.0.0.1:5173` → **Vite dev server** (servizio `trgb-frontend`, lancia `npm run dev`)
+- `app.tregobbi.it` → nginx → file statici in `/var/www/trgb-app` (dal 2026-12-02; prima: `127.0.0.1:5173`, Vite dev server, spento l'8/12/2026)
 
 **Carta vini pubblica oggi:**
 
@@ -39,7 +39,7 @@
 - `/docs` di FastAPI esposto in chiaro su `trgb.tregobbi.it/docs` → mappa completa degli endpoint per chiunque.
 - CORS con `allow_methods=["*"]`, `allow_headers=["*"]`, `allow_credentials=True`.
 - IP del VPS esposto direttamente. Niente Cloudflare/CDN davanti, quindi niente DDoS protection, niente cache statica edge, niente WAF.
-- **Frontend in produzione gira sul dev server di Vite.** Vedi sezione 3.A.
+- ~~Frontend in produzione gira sul dev server di Vite.~~ Risolto l'8/12/2026, vedi sezione 3.A.
 
 ---
 
@@ -57,6 +57,8 @@ L'idea di Marco era: spostare la carta vini da `app.tregobbi.it/carta` a un URL 
 ## 3. Le cose vere da fare, in ordine di valore
 
 ### 3.A — Frontend in produzione: passare da `npm run dev` a build statico
+
+> ✅ **FATTO il 2026-12-02 (build statica servita da nginx in `/var/www/trgb-app`) e CHIUSO il 2026-12-08 (Vite spento e disattivato sul VPS: `systemctl disable --now trgb-frontend`). Vedi `piano_frontend_statico.md`.** Il testo qui sotto descrive com'era PRIMA e resta come storia.
 
 **Severita': ALTA. E' il primo problema da risolvere, prima ancora della carta vini.**
 

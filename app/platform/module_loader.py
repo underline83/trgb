@@ -1,4 +1,4 @@
-# @version: v1.0 — R8b (sessione 2026-05-02)
+# @version: v1.1 — moduli a caldo: «portiere» sui router (2026-12-09); v1.0 R8b (2026-05-02)
 # -*- coding: utf-8 -*-
 """
 TRGB Module Loader — Feature flags per locale (R8 architettura modulare).
@@ -20,8 +20,22 @@ Backward-compat assoluta:
   - Router senza mapping in nessun module.json → default attivo (per non rompere
     nulla durante la transizione: si aggiunge alla mappa quando si scopre).
 
-Performance: tutti i lookup sono cached (lru_cache) — le funzioni leggono i JSON
-una sola volta al boot e tengono il risultato in memoria.
+Performance: la mappa router→modulo e l'elenco dei moduli si leggono una volta
+(lru_cache). I moduli ATTIVI invece si rileggono da soli quando cambia
+moduli_attivi.json (v1.1): a ogni chiamata si guarda solo data e misura del file.
+
+Moduli a caldo (v1.1, 2026-12-09 — Fase 1 di docs/spec_console_centrale.md):
+  - dipendenze_per(router_file) → il «portiere» da appendere a include_router:
+    a ogni richiesta chiede se il modulo del router è attivo ADESSO.
+  - TRGB_MODULI_PORTIERE = registra (default) | blocca | off
+      off      → nessun portiere: tutto come la v1.0.
+      registra → i router si montano come prima (solo i moduli attivi all'avvio);
+                 il portiere conta e scrive nel log cosa AVREBBE bloccato, e lascia passare.
+      blocca   → si montano TUTTI i router; il portiere risponde 404 a quelli di un
+                 modulo spento. Accendere/spegnere un modulo vale subito, senza riavvio.
+  - LIMITE NOTO: i lavori periodici (promemoria, recuperi, scarichi notturni) partono
+    in main.py solo se il modulo è attivo ALL'AVVIO. Finché non controllano il modulo
+    a ogni giro, un modulo acceso a caldo non li ha e uno spento a caldo li tiene.
 
 Modulo: platform/loader.
 """
@@ -33,6 +47,15 @@ import logging
 from functools import lru_cache
 from pathlib import Path
 from typing import FrozenSet
+
+# v1.1 — FastAPI serve solo al portiere. Import in cima al file e NON dentro la
+# funzione: con «from __future__ import annotations» FastAPI risolve «request: Request»
+# guardando i nomi del modulo; se Request fosse locale lo prenderebbe per un parametro
+# della query e ogni richiesta risponderebbe 422 (trovato dalle prove, 2026-12-09).
+try:
+    from fastapi import Depends, HTTPException, Request
+except ImportError:  # il loader resta usabile negli script senza FastAPI
+    Depends = HTTPException = Request = None
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _log = logging.getLogger("trgb.module_loader")
@@ -60,14 +83,47 @@ def _all_module_ids() -> FrozenSet[str]:
     return frozenset(found)
 
 
-@lru_cache(maxsize=1)
+# v1.1 — cache dei moduli attivi legata al file: (locale, data in ns, misura) → insieme.
+# Una stat a chiamata (microsecondi); il JSON si rilegge solo quando il file cambia.
+_attivi_cache: dict = {"chiave": None, "valore": None}
+
+
+def _moduli_attivi_file() -> Path:
+    return _REPO_ROOT / "locali" / _current_locale() / "moduli_attivi.json"
+
+
 def get_active_modules() -> FrozenSet[str]:
     """
     Ritorna l'insieme di id moduli attivi per il locale corrente.
-    Sempre include 'platform'.
+    Sempre include 'platform'. Si aggiorna da solo quando cambia moduli_attivi.json.
     """
+    f = _moduli_attivi_file()
+    try:
+        st = f.stat()
+        chiave = (str(f), st.st_mtime_ns, st.st_size)
+    except OSError:
+        chiave = (str(f), None, None)
+    if _attivi_cache["chiave"] == chiave and _attivi_cache["valore"] is not None:
+        return _attivi_cache["valore"]
+    try:
+        valore = _leggi_moduli_attivi(f)
+    except ValueError as e:
+        # File illeggibile (es. letto a metà mentre viene riscritto).
+        # A caldo NON si torna a «tutto attivo»: resta l'elenco di prima finché
+        # il file non cambia di nuovo. Solo al primo avvio vale il default della v1.0.
+        if _attivi_cache["valore"] is not None:
+            _log.warning("moduli_attivi.json non leggibile (%s) — tengo l'elenco di prima", e)
+            _attivi_cache["chiave"] = chiave
+            return _attivi_cache["valore"]
+        _log.warning("moduli_attivi.json non leggibile all'avvio (%s) — default '*'", e)
+        valore = _all_module_ids()
+    _attivi_cache["chiave"] = chiave
+    _attivi_cache["valore"] = valore
+    return valore
+
+
+def _leggi_moduli_attivi(f: Path) -> FrozenSet[str]:
     locale = _current_locale()
-    f = _REPO_ROOT / "locali" / locale / "moduli_attivi.json"
 
     if not f.exists():
         # Default backward-compat: tutto attivo
@@ -77,11 +133,7 @@ def get_active_modules() -> FrozenSet[str]:
         data = json.loads(f.read_text(encoding="utf-8"))
         moduli = data.get("moduli", ["*"])
     except Exception as e:
-        _log.warning(
-            "moduli_attivi.json non leggibile per locale=%s (%s) — default '*'",
-            locale, e,
-        )
-        return _all_module_ids()
+        raise ValueError(f"locale={locale}: {e}") from e
 
     if not isinstance(moduli, list) or "*" in moduli:
         return _all_module_ids()
@@ -193,6 +245,7 @@ def get_module_info() -> dict:
         "router_count_active": sum(1 for r, m in mapping.items() if is_module_active(m)),
         "frontend_menu_keys": active_frontend_keys,  # R8c
         "frontend_menu_keys_map": fmk_map,           # debug/diagnostic
+        "portiere": get_portiere_info(),             # v1.1 moduli a caldo
     }
 
 
@@ -216,6 +269,77 @@ def boot_banner() -> str:
 def reset_cache() -> None:
     """Resetta tutte le cache (utile per test o config reload)."""
     _all_module_ids.cache_clear()
-    get_active_modules.cache_clear()
+    _attivi_cache["chiave"] = None
+    _attivi_cache["valore"] = None
     get_router_to_module_map.cache_clear()
+    get_frontend_menu_keys_map.cache_clear()
+    _portiere_visti.clear()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v1.1 — Il «portiere»: moduli a caldo
+# ─────────────────────────────────────────────────────────────────────────────
+MODI_PORTIERE = ("off", "registra", "blocca")
+_portiere_visti: dict = {}  # modulo → {"volte": n, "ultimo": "GET /percorso"}
+
+
+def modo_portiere() -> str:
+    """off | registra | blocca (env TRGB_MODULI_PORTIERE, default registra)."""
+    modo = os.environ.get("TRGB_MODULI_PORTIERE", "registra").strip().lower() or "registra"
+    if modo not in MODI_PORTIERE:
+        _log.warning("TRGB_MODULI_PORTIERE=%r non valido — uso 'registra'", modo)
+        return "registra"
+    return modo
+
+
+def router_da_montare(router_file_name: str) -> bool:
+    """
+    True se main.py deve montare il router.
+    off/registra: come la v1.0 (solo se il modulo è attivo all'avvio).
+    blocca: sempre — poi decide il portiere a ogni richiesta.
+    """
+    if modo_portiere() == "blocca":
+        return True
+    return is_router_active(router_file_name)
+
+
+def dipendenze_per(router_file_name: str) -> list:
+    """
+    Le dipendenze da appendere a include_router per questo router.
+    Lista vuota se non serve nessun portiere: modo off, router della platform,
+    router non classificato in nessun module.json (default attivo, come la v1.0).
+    """
+    if modo_portiere() == "off":
+        return []
+    module_id = get_router_to_module_map().get(router_file_name)
+    if module_id is None or module_id == "platform":
+        return []
+
+    if Depends is None:  # FastAPI non installato (script fuori dal backend): nessun portiere
+        return []
+
+    # async di proposito: una dipendenza «def» FastAPI la manda in un thread a ogni richiesta.
+    async def _portiere(request: Request) -> None:
+        if is_module_active(module_id):
+            return
+        visto = _portiere_visti.setdefault(module_id, {"volte": 0, "ultimo": ""})
+        visto["volte"] += 1
+        visto["ultimo"] = f"{request.method} {request.url.path}"
+        if modo_portiere() == "blocca":
+            raise HTTPException(
+                status_code=404,
+                detail={"codice": "modulo_non_attivo", "modulo": module_id},
+            )
+        if visto["volte"] == 1:  # una riga sola per modulo: il conto intero è in /system/modules
+            _log.warning(
+                "portiere (solo registro): il modulo '%s' è spento, avrei bloccato %s",
+                module_id, visto["ultimo"],
+            )
+
+    return [Depends(_portiere)]
+
+
+def get_portiere_info() -> dict:
+    """Stato del portiere per GET /system/modules."""
+    return {"modo": modo_portiere(), "avrebbe_bloccato": {m: dict(v) for m, v in _portiere_visti.items()}}
     get_frontend_menu_keys_map.cache_clear()

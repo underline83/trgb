@@ -22,7 +22,7 @@ Questo documento descrive tutte le procedure di deploy del gestionale TRGB.
 | **Backend URL (prod)** | `https://trgb.tregobbi.it` |
 | **Frontend URL (prod)** | `https://app.tregobbi.it` |
 | **Backend porta interna** | `8000` |
-| **Frontend porta interna** | `5173` |
+| **Frontend** | file statici in `/var/www/trgb-app`, serviti da nginx (dal 2026-12-02). La porta `5173` di Vite NON è più usata: Vite è spento dall'8/12/2026 |
 | **Repo git locale (Mac)** | `~/trgb` |
 | **Repo git locale (Win)** | `C:\Users\mcarm\trgb` |
 | **Repo git VPS (working dir)** | `/home/marco/trgb/trgb` |
@@ -44,7 +44,7 @@ python3 run_server.py
 
 ### Endpoints
 - Backend → http://127.0.0.1:8000
-- Frontend → http://127.0.0.1:5173
+- Frontend → nessun processo: nginx serve `/var/www/trgb-app` (build fatta dall'hook a ogni push, `tools/deploy/frontend_pubblica.sh`)
 
 ---
 
@@ -228,7 +228,9 @@ sudo systemctl status trgb-backend
 journalctl -u trgb-backend -f
 ```
 
-## Frontend (`trgb-frontend.service`)
+## Frontend (`trgb-frontend.service`) — SPENTO E DISATTIVATO dall'8/12/2026
+
+> Il frontend di produzione sono file statici in `/var/www/trgb-app` (nginx). Il servizio esiste ancora ma non deve girare: l'hook v2.2 e `push.sh -f` non lo riavviano più. I comandi qui sotto servono solo per riaccendere Vite in emergenza (`sudo systemctl enable --now trgb-frontend`, poi rimettere le config nginx di prima).
 ```
 sudo systemctl start trgb-frontend
 sudo systemctl stop trgb-frontend
@@ -247,7 +249,7 @@ sudo systemctl enable trgb-backend trgb-frontend
 
 ```
 proxy_pass http://127.0.0.1:8000;   ← backend
-proxy_pass http://127.0.0.1:5173;   ← frontend
+root /var/www/trgb-app;   ← frontend statico (prima: proxy_pass http://127.0.0.1:5173)
 ```
 
 **IMPORTANTE — Limiti upload:**
@@ -650,7 +652,7 @@ Una tantum:
    sudo nginx -t && sudo systemctl reload nginx
    sudo certbot --nginx -d prenota.tregobbi.it
    ```
-3. Il frontend Vite accetta l'host (`allowedHosts` in `vite.config.js`): il servizio del frontend va riavviato una volta perché legga la config.
+3. ~~Il frontend Vite accetta l'host (`allowedHosts`)~~ — non serve più dall'8/12/2026: `allowedHosts` è stato tolto, il sito nuovo si aggiunge solo in nginx (`deploy/sites/`).
 4. Impostazioni › Prenotazioni › Dal sito: «Indirizzo pubblico» = `https://prenota.tregobbi.it`.
 
 Verifica: `https://prenota.tregobbi.it` mostra la prenotazione; `https://prenota.tregobbi.it/api/auth/login` → 404.

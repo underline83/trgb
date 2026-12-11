@@ -3,7 +3,28 @@
 
 ---
 
-## 2026-12-08 — T.2b Fase 4: spegnimento di Vite sul VPS (preparato) `[core]`
+## 2026-12-09 — Moduli a caldo: il «portiere» sui router (solo registro) `[core]`
+Primo codice della console centrale (Fase 1 di `spec_console_centrale.md`). Marco ha scelto la strada A fra tre. DA PUSHARE.
+
+### Aggiunto
+- `app/platform/module_loader.py` v1.1: `dipendenze_per(router_file)` mette davanti a ogni router di un modulo un controllo che a ogni richiesta chiede se il modulo è attivo adesso. Modo da `TRGB_MODULI_PORTIERE`: `registra` (default: monta come prima, conta e scrive nel log cosa avrebbe bloccato, lascia passare), `blocca` (monta tutto, 404 `modulo_non_attivo` ai moduli spenti: accendere e spegnere vale subito), `off` (come la v1.0).
+- I moduli attivi si rileggono da soli quando cambia `locali/<id>/moduli_attivi.json` (prima: solo al riavvio). File illeggibile a caldo → resta l'elenco di prima, non «tutto attivo».
+- `GET /system/modules` ha la voce `portiere` (modo e conteggio di cosa avrebbe bloccato).
+- `tests/test_moduli_a_caldo.py`: 9 prove su una mini-app (spegni/riaccendi senza riavvio, platform sempre aperta, solo registro, file rotto).
+
+### Cambiato
+- `main.py` `_mount`: usa `router_da_montare` e appende il portiere a `include_router`.
+
+### Verificato / NON verificato
+- Le 9 prove passano. Hanno trovato un errore vero prima del push: con `Request` importato dentro la funzione ogni richiesta rispondeva 422; corretto (import in cima al file).
+- NON provato l'avvio del backend vero con questa modifica: nella macchina di prova servono i dati veri e avviarlo lì farebbe partire i lavori periodici (promemoria, posta). Dopo il push va controllato subito da fuori.
+
+### Limite noto
+- I lavori periodici (promemoria, recuperi TheFork, scarico iPratico, scadenze) partono solo se il modulo è attivo all'avvio. Prima di passare a `blocca` devono controllare il modulo a ogni giro. Il menu del frontend rilegge i moduli solo al caricamento della pagina.
+
+---
+
+## 2026-12-08 — T.2b Fase 4: Vite spento sul VPS, frontend statico chiuso `[core]`
 Marco a locale chiuso: «possiamo procedere». Chiude il passaggio al frontend statico del 2/12.
 
 ### Cambiato
@@ -15,7 +36,9 @@ Marco a locale chiuso: «possiamo procedere». Chiude il passaggio al frontend s
 - `tools/deploy/frontend_statico_chiudi.sh`: da lanciare una volta sul VPS dopo il push. Controlla prima, poi installa l'hook v2.2 e fa `systemctl disable --now trgb-frontend`, poi 8 controlli.
 
 ### Verificato
-- Build di prova con la config nuova in una copia: passa, `version.json` corretto, `frontend_controlla_build.mjs` verde (22 chunk). Non provato: lo script sul VPS (lo lancia Marco).
+- Build di prova con la config nuova in una copia: passa, `version.json` corretto, `frontend_controlla_build.mjs` verde (22 chunk).
+- Eseguito da Marco alle 23:05–23:07: push e script; esito riferito «vite spento». Da fuori: app, prenota, backend e i file della pagina rispondono 200.
+- Documenti allineati: `deploy.md`, `installazione_nuovo_server.md`, `roadmap.md` (T.2b fatto), `analisi_hardening_vps.md` §3.A.
 
 ---
 

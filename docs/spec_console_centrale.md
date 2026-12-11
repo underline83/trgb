@@ -87,7 +87,7 @@ Non tiene: utenti dei locali, PIN, clienti, prenotazioni, incassi. Mostra solo d
 | Fase | Cosa | Tocca l'osteria? |
 |---|---|---|
 | 0 | Schermate da guardare — FATTE come mockup il 2026-12-07/08 (§14) | no |
-| 1 | Moduli a caldo nell'istanza, leggendo ancora il file locale | sì, senza cambiare comportamento |
+| 1 | Moduli a caldo nell'istanza, leggendo ancora il file locale — **2026-12-09: scritto il «portiere» in modo `registra` (strada A scelta da Marco), da pushare.** Restano per `blocca`: lavori periodici che controllano il modulo a ogni giro, menu del frontend che rilegge, connettore | sì, senza cambiare comportamento |
 | 2 | Console minima: istanze + battito, in sola lettura | solo il battito |
 | 3 | Istanza pulita accesa: è la prima «cliente» della console | no |
 | 4 | Licenza dal centro: moduli e scadenza, provati sulla pulita | no |
