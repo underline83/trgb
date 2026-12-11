@@ -10,7 +10,8 @@
     "clienti_router",
     "clienti_whatsapp_router",
     "clienti_rubrica_router",
-    "clienti_risposte_router"
+    "clienti_risposte_router",
+    "clienti_comunicazioni_router"
   ],
   "endpoint_prefix": [
     "/clienti",
@@ -28,7 +29,10 @@
     "clienti_wa_eventi",
     "clienti_profilo",
     "clienti_rubrica_accessi",
-    "clienti_risposte_template"
+    "clienti_risposte_template",
+    "clienti_comunicazioni",
+    "clienti_comunicazioni_chi",
+    "clienti_recapiti"
   ],
   "frontend_route": ["/clienti"],
   "frontend_menu_key": "clienti"

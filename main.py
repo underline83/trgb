@@ -83,6 +83,7 @@ from app.routers.clienti_whatsapp_router import (  # WhatsApp in sola lettura (c
     pagina_router as clienti_whatsapp_pagina_router,
 )
 from app.routers.clienti_risposte_router import router as clienti_risposte_router  # template di risposta ai clienti (mig 246)
+from app.routers.clienti_comunicazioni_router import router as clienti_comunicazioni_router  # storico delle comunicazioni col cliente (mig 266)
 from app.routers.clienti_giftcard_router import router as clienti_giftcard_router
 from app.routers.clienti_rubrica_router import (  # rubrica dei clienti sul telefono (CardDAV, mig 238)
     router as clienti_rubrica_router,
@@ -832,6 +833,12 @@ _mount("clienti_rubrica_router", clienti_rubrica_public_router)
 _mount("clienti_rubrica_router", clienti_rubrica_router)
 # Template di risposta (2026-11-26) PRIMA di clienti_router, per la stessa ragione
 _mount("clienti_risposte_router", clienti_risposte_router)
+# Comunicazioni col cliente (2026-12-11, mig 266) PRIMA di clienti_router: /clienti/comunicazioni/…
+_mount("clienti_comunicazioni_router", clienti_comunicazioni_router)
+if module_loader.router_da_montare("clienti_comunicazioni_router"):
+    # Il registro si riallinea da solo alle fonti (posta, WhatsApp, prenotazioni, preventivi, recensioni)
+    from app.services.clienti_comunicazioni_service import avvia_periodico as _comunicazioni_clienti
+    _comunicazioni_clienti()
 _mount("clienti_router", clienti_router)
 if module_loader.router_da_montare("clienti_router"):
     # Stelle e segmenti dei clienti: ricalcolo completo una volta al giorno (2026-11-16, mig 236)

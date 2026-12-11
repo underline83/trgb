@@ -3,8 +3,32 @@
 
 ---
 
+## 2026-12-11 — Clienti 3.61: Comunicazioni col cliente, primo passo `[core]`
+Nella scheda di ogni cliente la linguetta «Comunicazioni»: lo storico in ordine di data di mail, WhatsApp, prenotazioni, preventivi e recensioni. Idea di Marco dell'8/12 (Q #496), cinque decisioni sue prima del codice (abbinamento coi recapiti collegati; entra tutto, coi tag; un registro; scheda + Posta/WhatsApp; tre letture). **Da pushare.** Doc: `modulo_clienti_crm.md` §20.
+
+### Aggiunto
+- Mig 266 + `clienti_db.crea_tabelle_comunicazioni`: `clienti_comunicazioni` (una riga per comunicazione), `clienti_comunicazioni_chi` (i recapiti della controparte), `clienti_recapiti` (recapiti collegati a mano); chiavi `com_allinea_minuti`, `com_righe_lettura`, `com_frase_caratteri` in `clienti_impostazioni`.
+- `clienti_comunicazioni_service.py` 1.0: allineamento del registro alle fonti (posta di tutte le caselle e del gestionale, WhatsApp una riga per giorno, prenotazioni con creata / cambiata / esito / riconferma / promemoria, preventivi, recensioni), thread periodico che rispetta i moduli a caldo, recapiti collegati, tre letture, «aspetta noi / lui» chiesto agli stati di Posta e di WhatsApp.
+- `clienti_comunicazioni_router.py`: `GET /clienti/{id}/comunicazioni`, `GET /clienti/comunicazioni/recapito`, `GET /clienti/comunicazioni/cerca`, `GET …/stato`, `PUT /clienti/comunicazioni/{riga}`, `POST …/ricostruisci` (admin), `POST`/`DELETE /clienti/{id}/recapiti`. Le legge anche `trgb_leggi`.
+- Frontend: `ComunicazioniCliente.jsx` 1.0 (riassunto, filtri sui tag, righe che aprono mail / chat / prenotazione / preventivo, tendina dell'argomento, riquadro dei recapiti), linguetta in `ClientiScheda.jsx` 3.4.
+- `tests/test_clienti_comunicazioni.py`: 9 prove.
+
+### Cambiato
+- `clienti_router.py`: unendo due schede, righe del registro e recapiti collegati passano alla scheda che resta.
+- `main.py`, `core/moduli/clienti/module.json`: router nuovo nel modulo clienti. `VERSION` e sistema 6.30.
+
+### Verificato / NON verificato
+- 9 prove verdi; allineamento e letture su una copia dei DB veri dell'11/12 (53.136 righe; un secondo giro completo non cambia niente); rotte provate con FastAPI e un utente finto; JSX letto da Babel.
+- NON provato nel browser. NON provato il thread periodico dal vivo.
+
+### Nota
+- Il push `e575ee29` delle 11:33 (moduli a caldo, altra sessione) si è portato dietro la mig 266, `clienti_db.py` e una versione a metà del servizio (Q #435): in produzione le tre tabelle ci sono già, vuote; il servizio non era chiamato da niente. Controllato dopo: backend su, 6.29, chiavi `com_*` presenti.
+
+### Resta (secondo passo, roadmap CL.23)
+- «Storico» dentro Posta e WhatsApp con «Collega / Crea scheda»; strumento del connettore per argomento e frase; righe dalle notifiche TheFork; proposte «Forse è lui».
+
 ## 2026-12-11 — Moduli a caldo, secondo pezzo: lavori periodici e menu `[core]`
-Toglie i due limiti che impedivano di passare il portiere a `blocca`. DA PUSHARE. Per l'osteria (moduli `*`, modo `registra`) non cambia niente.
+Toglie i due limiti che impedivano di passare il portiere a `blocca`. Pushato l'11/12 (`e575ee29`) e controllato: giro di 23 pagine come Q senza errori, rilettura dei moduli attiva. Per l'osteria (moduli `*`, modo `registra`) non cambia niente.
 
 ### Aggiunto
 - `module_loader.py` v1.2: `lavoro_fermo(router)` — a modulo spento aspetta `TRGB_MODULI_PAUSA_SPENTO` secondi (default 60) e dice al giro di non fare niente.

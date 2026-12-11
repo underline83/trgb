@@ -721,6 +721,13 @@ def merge_clienti(
                          (req.principale_id, req.secondario_id))
         except Exception:
             pass
+        try:  # comunicazioni e recapiti collegati (mig 266): seguono la scheda che resta
+            conn.execute("UPDATE clienti_comunicazioni SET cliente_id = ? WHERE cliente_id = ?",
+                         (req.principale_id, req.secondario_id))
+            conn.execute("UPDATE OR IGNORE clienti_recapiti SET cliente_id = ? WHERE cliente_id = ?",
+                         (req.principale_id, req.secondario_id))
+        except Exception:
+            pass
 
         # 1b. Conti di cassa collegati (servizio platform: il DB è del modulo cassa)
         try:
@@ -986,6 +993,11 @@ def auto_merge_execute(
                     conn.execute("UPDATE clienti_prenotazioni SET cliente_id = ? WHERE cliente_id = ?", (pid, sid))
                     try:  # recensioni TheFork (mig 197)
                         conn.execute("UPDATE thefork_recensioni SET cliente_id = ? WHERE cliente_id = ?", (pid, sid))
+                    except Exception:
+                        pass
+                    try:  # comunicazioni e recapiti collegati (mig 266)
+                        conn.execute("UPDATE clienti_comunicazioni SET cliente_id = ? WHERE cliente_id = ?", (pid, sid))
+                        conn.execute("UPDATE OR IGNORE clienti_recapiti SET cliente_id = ? WHERE cliente_id = ?", (pid, sid))
                     except Exception:
                         pass
                     conn.execute("UPDATE clienti_note SET cliente_id = ? WHERE cliente_id = ?", (pid, sid))

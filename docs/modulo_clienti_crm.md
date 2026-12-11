@@ -35,6 +35,8 @@
 16. Gift Card (v3.1)
 17. WhatsApp del locale in sola lettura (v3.23)
 18. Rubrica dei clienti sul telefono (v3.39)
+19. Template di risposta ai clienti
+20. Comunicazioni col cliente (v3.61)
 
 ---
 
@@ -811,4 +813,97 @@ Punti aperti: mai provato dal vivo (2/12); un utente senza Clienti › Posta non
 3. **WhatsApp**: usare la versione corta dalla pagina 💬 WhatsApp.
 4. **Strada C**: riconoscere la richiesta in arrivo e preparare la bozza nel giro.
 5. Provato: `tests/test_risposte_template.py` (12 casi, DB temporaneo) e `c_e_posto` su una copia del DB (25/12 pranzo: 10 su 40, c'è posto). **Non provato nel browser** né con una mail vera.
+
+---
+
+# 20. Comunicazioni col cliente (v3.61, 2026-12-11, mig 266)
+
+Lo storico, in ordine di data, di tutto quello che c'è stato fra il locale e un cliente: mail di tutte le caselle (ricevute e mandate), chat WhatsApp, prenotazioni, preventivi, recensioni TheFork. Idea di Marco dell'8/12/2026 (Q #496), progettata con cinque decisioni sue prima del codice. **Da non confondere col modulo «comunicazioni»** (`comm_*`, newsletter): qui si parla dello storico di un cliente, tabelle `clienti_comunicazioni*`.
+
+Codice: `app/services/clienti_comunicazioni_service.py`, `app/routers/clienti_comunicazioni_router.py` (montato prima di `clienti_router`), `frontend/src/pages/clienti/ComunicazioniCliente.jsx`, prove `tests/test_clienti_comunicazioni.py`.
+
+## 20.1 Le cinque decisioni
+
+| # | Domanda | Scelta di Marco |
+|---|---|---|
+| 1 | Come si abbinano mail e numeri al cliente | Email, telefono e telefono 2 della scheda **più i «recapiti collegati»** (`clienti_recapiti`), messi a mano. TRGB propone soltanto, non collega e non crea schede da solo. Chi non ha scheda resta «senza scheda»: lo storico si legge per indirizzo o numero. Un recapito su più schede compare in tutte, segnato «condiviso» |
+| 2 | Cosa entra | **Tutto**, anche l'automatico, «con dei tag chiari che permettano dei filtri utili». I tag li legge soprattutto l'AI: valori a codice fisso |
+| 3 | Al volo o tabella | **Un registro**: una riga per comunicazione. Le fonti restano l'originale, il registro si ricostruisce da lì |
+| 4 | Dove si vede | Linguetta «Comunicazioni» della scheda; **secondo passo**: «Storico» dentro Posta e WhatsApp |
+| 5 | Lettura per Q e per il giro | **Tre letture**: per scheda, per recapito, su tutti i clienti |
+
+## 20.2 I tag
+
+| Tag | Valori | Note |
+|---|---|---|
+| `canale` | mail · whatsapp · pec · thefork · trgb | `pec` = casella di tipo PEC; `thefork` = prenotazione o recensione nata su TheFork; `trgb` = fatto registrato nel gestionale |
+| `verso` | da_lui · da_noi | vuoto per un fatto interno (cambio di stato, prenotazione cambiata o cancellata) |
+| `natura` | a_mano · automatica | automatica = newsletter, notifiche, ricevute PEC, conferme mandate dal sistema. Una mail «automatica» che arriva da un recapito di una scheda conta come scritta a mano |
+| `argomento` | prenotazione · preventivo · recensione · newsletter · altro | per mail e chat scritte a mano nasce `altro`: lo mette chi legge (Claude quando la legge, altrimenti Marco) e resta scritto chi l'ha messo (`argomento_da`). Lo stesso per la frase corta (`frase_da`) |
+
+**«Aspetta noi / aspetta lui» non si salva**: cambia da solo, quindi a ogni lettura si chiede a chi lo sa. Per la posta sono gli stati degli scambi (`email_caselle_service.elenco`, la stessa regola della pagina Posta: Nuova o Da rispondere e senza risposta = aspetta noi; Risposta = aspetta lui); per WhatsApp lo stato della chat (`da_rispondere` = aspetta noi; `risposto` / `scritto_solo_io` = aspetta lui). Sta solo sulla riga più recente di ogni scambio o chat.
+
+## 20.3 Tabelle (`clienti.sqlite3`, definite in `clienti_db.crea_tabelle_comunicazioni`)
+
+| Tabella | Cosa tiene |
+|---|---|
+| `clienti_comunicazioni` | una riga per comunicazione: `chiave` unica (da dove viene), `quando`, `cliente_id` (solo per i fatti legati a una scheda: prenotazioni, preventivi, recensioni), `recapito`, i quattro tag, `frase`, `fonte` + `fonte_id` + `rif` (per aprirla), `presso` (la casella), `caselle` (chi può vederla), `prenotazione_id`, `preventivo_id`, `n` (messaggi della chat del giorno), `impronta` (giorno, ora, coperti dell'ultima volta vista), `fonte_sparita` |
+| `clienti_comunicazioni_chi` | i recapiti della controparte di una riga (email o telefono). Lo storico di una scheda = righe col suo `cliente_id` + righe che hanno uno dei suoi recapiti: per questo **collegare un recapito porta nella scheda anche il passato**, senza riscrivere niente |
+| `clienti_recapiti` | recapiti collegati a mano a una scheda (`tipo`, `valore` pulito, chi e quando) |
+| `clienti_impostazioni` | `com_allinea_minuti` (10), `com_righe_lettura` (40), `com_frase_caratteri` (110); più i segnalibri tecnici `com_cursore_*`, `com_ultimo_*` |
+
+Chiavi delle righe: `mail:<message-id>` (una volta sola anche se sta in più caselle o cartelle; se la stessa mail è anche l'invio di un preventivo o sta nella casella del gestionale vale la fonte che ne sa di più) · `wa:<numero>:<giorno>` (una riga per giorno) · `pren:<id>:creata` · `pren:<id>:mod:<impronta>` · `pren:<id>:esito` · `pren:<id>:riconferma` · `pren:<id>:promemoria` · `prenmail:<id>` · `prev:st:<id>` · `rec:<uuid>` · `rec:<uuid>:risposta`.
+
+## 20.4 Come si riempie: l'allineamento
+
+Il registro **non si scrive dai punti in cui le fonti cambiano**: si allinea a loro (`allinea()`), così nessun modulo deve sapere che esiste. Quando:
+
+- un thread (`avvia_periodico`, rispetta i moduli a caldo) ogni `com_allinea_minuti`; una volta al giorno, di notte, il giro completo;
+- ogni lettura, se l'ultimo giro è più vecchio di 30 secondi;
+- `POST /clienti/comunicazioni/ricostruisci` (admin): giro completo. Non svuota: aggiunge e corregge; argomenti e frasi riscritti a mano restano.
+
+Cosa guarda il giro corto: le mail e i messaggi WhatsApp arrivati dopo l'ultimo già visto; le prenotazioni da tre giorni fa in avanti e quelle nuove; le recensioni sincronizzate dopo l'ultimo giro; preventivi e casella del gestionale per intero (sono pochi).
+
+Regole da sapere:
+
+- **Prenotazione cambiata**: TRGB tiene solo lo stato di adesso, quindi il cambio si riconosce confrontando giorno, ora e coperti con l'`impronta` dell'ultima volta. La riga nasce al primo giro dopo il cambio (entro `com_allinea_minuti`), non nell'istante esatto. Per il passato non c'è niente da confrontare.
+- **Esito** (`pren:<id>:esito`) segue lo stato: «Visita» se lo stato ha `venuto`, l'etichetta dello stato («Cancellata», «No-show», «Rifiutata») se ha `fuori` (`prenotazioni_stati`); se la prenotazione torna attiva la riga sparisce. I walk-in hanno solo la visita. Le prenotazioni senza cliente non entrano.
+- **WhatsApp oltre la conservazione** (`wa_conservazione_giorni`): i messaggi si cancellano, la riga resta con `fonte_sparita = 1` (data e frase, senza chat da aprire).
+- **Posta fra le nostre caselle** non entra. Le mail marcate spam nemmeno.
+- **Schede unite**: le righe e i recapiti collegati passano alla scheda che resta (`clienti_router`, merge).
+
+## 20.5 Endpoint
+
+| Metodo | Percorso | Cosa fa |
+|---|---|---|
+| GET | `/clienti/{id}/comunicazioni` | storico di una scheda: `riassunto` (ultimo contatto, `aspetta_noi`, `aspetta_lui`, visite, prossima prenotazione), `recapiti`, `righe` dalla più recente, `altre`, `nascoste` |
+| GET | `/clienti/comunicazioni/recapito?email=` / `?telefono=` | lo stesso partendo da un indirizzo o da un numero. Di una scheda sola → storico della scheda (`scheda: true`); di nessuna o di più schede → solo le righe di quel recapito (`schede`, `nota`) |
+| GET | `/clienti/comunicazioni/cerca` | il registro su tutti i clienti; in più `aspetta=noi|lui`, `con_scheda=true|false`. Ogni riga porta `cliente` |
+| GET | `/clienti/comunicazioni/stato` | righe per canale, ultimo allineamento, valori dei tag |
+| PUT | `/clienti/comunicazioni/{riga}` | riscrive `argomento` o `frase` di una riga |
+| POST | `/clienti/comunicazioni/ricostruisci` | rifà il registro dalle fonti (admin) |
+| POST / DELETE | `/clienti/{id}/recapiti` · `/clienti/{id}/recapiti/{recapito}` | collega / scollega un recapito |
+
+Filtri delle tre letture (valori separati da virgola): `canale`, `verso`, `natura`, `argomento`, `dal`, `al`, `q`, `limite` (default `com_righe_lettura`, massimo 500), `offset`.
+
+Ogni riga: `id`, `quando`, i quattro tag, `frase`, `presso`, `recapito`, `messaggi`, `collegamento` (`prenotazione_id`, `preventivo_id`, `scambio`, `chat`), `apri` (`cosa` + `pagina` del gestionale), `aspetta`, `stato_posta`.
+
+## 20.6 Capability
+
+| ID | Cosa | Dove | Chi |
+|---|---|---|---|
+| C-CL-CM01 | Leggere lo storico di un cliente coi filtri sui tag | scheda cliente › «Comunicazioni»; `GET /clienti/{id}/comunicazioni` | i ruoli della scheda cliente (admin, contabile, sala, sommelier, capo sala) |
+| C-CL-CM02 | Vedere le righe di posta | come sopra | solo delle caselle che il ruolo apre in Posta (Clienti › Posta, «Posta · PEC», casella personale); le altre sono contate in `nascoste` |
+| C-CL-CM03 | Vedere le righe di WhatsApp | come sopra | chi ha Clienti › WhatsApp |
+| C-CL-CM04 | Collegare / scollegare un recapito | linguetta, riquadro «Recapiti di questa scheda» | i ruoli della scheda cliente |
+| C-CL-CM05 | Cambiare l'argomento di una riga | tendina sulla riga | i ruoli della scheda cliente |
+| C-CL-CM06 | Storico per recapito e ricerca su tutti i clienti | `trgb_leggi` sulle due letture | Q e il giro (stessi permessi dell'utente collegato) |
+| C-CL-CM07 | Ricostruire il registro | `POST /clienti/comunicazioni/ricostruisci` | admin |
+
+## 20.7 Punti aperti
+
+1. **Secondo passo** (roadmap CL.23): «Storico» dentro Posta e WhatsApp con «Collega a una scheda» / «Crea scheda»; strumento del connettore con cui Claude mette argomento e frase («messo da Claude»); righe dalle notifiche TheFork «modificata», «riconfermata», «richiesta di gruppo»; proposte «Forse è lui».
+2. **Newsletter**: oggi non entrano (partono da Mailchimp, TRGB non sa a chi sono andate). Entreranno quando parte il modulo `comm_*`.
+3. **Provato**: 9 prove su DB temporanei; allineamento e letture su una copia dei DB veri dell'11/12 (53.136 righe, primo giro sotto il secondo, giro corto in centesimi, letture in un decimo di secondo); rotte provate con FastAPI in locale. **Non provato nel browser.**
+4. Il primo allineamento in produzione parte da solo due minuti dopo il riavvio.
 

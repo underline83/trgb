@@ -327,6 +327,10 @@ def scollega_recapito(cliente_id: int, recapito_id: int) -> Dict[str, Any]:
 
 # ─────────────────────────── allineamento alle fonti ───────────────────────────
 
+# La stessa mail può arrivare da più fonti (la copia in una casella, la casella del gestionale,
+# l'invio di un preventivo): vale la fonte che ne sa di più, le altre aggiungono solo casella e recapiti.
+_PESO_FONTE = {"posta": 1, "posta_trgb": 2, "preventivo_invio": 3}
+
 _CAMPI = ("quando", "cliente_id", "recapito", "canale", "verso", "natura", "argomento", "frase", "fonte",
           "fonte_id", "rif", "presso", "prenotazione_id", "preventivo_id", "n", "impronta")
 
@@ -355,13 +359,14 @@ class _Giro:
             self.nuove += 1
         else:
             cid, cambi = r["id"], {}
+            debole = _PESO_FONTE.get(v.get("fonte"), 9) < _PESO_FONTE.get(r["fonte"], 9)
+            if casella and r["fonte"] == v.get("fonte") and r["fonte_id"] != v.get("fonte_id"):
+                debole = True                     # un'altra copia della stessa mail (cartella, casella): vale la prima
             for k in _CAMPI:
-                if k not in v:
+                if k not in v or debole:
                     continue
                 if (k == "argomento" and r["argomento_da"] != "auto") or (k == "frase" and r["frase_da"] != "auto"):
                     continue                      # riscritti da chi ha letto: non si toccano
-                if k in ("fonte_id", "presso", "quando") and casella and r["caselle"]:
-                    continue                      # la stessa mail in un'altra casella: vale la prima copia
                 if r[k] != v[k]:
                     cambi[k] = v[k]
             if casella and f",{casella}," not in (r["caselle"] or ""):
@@ -416,7 +421,7 @@ def _allinea_posta(g: _Giro, ec, caselle, completo: bool) -> None:
                 natura="automatica" if automatica else "a_mano", argomento="altro",
                 frase=_oggetto(_ripara(r["oggetto"]), None if automatica else _nuovo(r["inizio"])),
                 fonte="posta", fonte_id=str(r["id"]), rif=mid, presso=c.get("indirizzo"))
-    _annota(g.conn, "com_cursore_posta", righe[-1]["id"], "Comunicazioni: ultima mail delle caselle già nel registro")
+    _annota(g.conn, "com_cursore_posta", righe[-1]["id"], "Tecnico: comunicazioni, ultima mail delle caselle già nel registro")
 
 
 def _allinea_posta_trgb(g: _Giro, ec, caselle) -> None:
@@ -502,13 +507,13 @@ def _allinea_whatsapp(g: _Giro, completo: bool) -> None:
                     recapito=d["numero"], canale="whatsapp",
                     verso="da_lui" if primo["direzione"] == "in" else "da_noi", natura="a_mano",
                     argomento="altro", frase=frase, fonte="whatsapp", fonte_id=d["numero"], rif=d["numero"], n=n)
-        _annota(conn, "com_cursore_wa", ultimo, "Comunicazioni: ultimo messaggio WhatsApp già nel registro")
+        _annota(conn, "com_cursore_wa", ultimo, "Tecnico: comunicazioni, ultimo messaggio WhatsApp già nel registro")
     # i messaggi più vecchi della conservazione si cancellano: la riga resta, senza la chat da aprire
-    primo_ts = conn.execute("SELECT MIN(ts) FROM clienti_wa_messaggi").fetchone()[0]
-    if primo_ts:
-        conn.execute("UPDATE clienti_comunicazioni SET fonte_sparita = 1 WHERE fonte = 'whatsapp' "
-                     "AND fonte_sparita = 0 AND quando < ?",
-                     (datetime.fromtimestamp(primo_ts).strftime("%Y-%m-%d 00:00:00"),))
+    conn.execute(
+        """UPDATE clienti_comunicazioni SET fonte_sparita = 1
+           WHERE fonte = 'whatsapp' AND fonte_sparita = 0 AND NOT EXISTS (
+               SELECT 1 FROM clienti_wa_messaggi m WHERE m.numero = clienti_comunicazioni.fonte_id
+               AND date(m.ts, 'unixepoch', 'localtime') = substr(clienti_comunicazioni.quando, 1, 10))""")
 
 
 def _descrivi(impronta: str) -> str:
@@ -547,7 +552,8 @@ def _allinea_prenotazioni(g: _Giro, completo: bool) -> None:
         quando_pasto = f"{giorno} {ora or '12:00'}:00"
         impronta = f"{giorno}|{ora}|{p['pax']}"
         st = stati.get(p["stato"]) or {}
-        canale = "thefork" if p.get("fonte") == "thefork" else "trgb"
+        # nata su TheFork (app, portale o il suo modulo di prenotazione sul sito: fonte «widget») o nel gestionale
+        canale = "thefork" if p.get("fonte") in ("thefork", "widget") else "trgb"
         base = dict(cliente_id=p["cliente_id"], canale=canale, natura="a_mano", argomento="prenotazione",
                     fonte="prenotazione", fonte_id=str(pid), rif=giorno, prenotazione_id=pid)
         if p.get("preventivo_id"):
@@ -571,6 +577,9 @@ def _allinea_prenotazioni(g: _Giro, completo: bool) -> None:
                             frase=f"Prenotazione cambiata: da {_descrivi(es['impronta'])} a {_descrivi(impronta)}",
                             **base)
                     conn.execute("UPDATE clienti_comunicazioni SET impronta = ? WHERE id = ?", (impronta, es["id"]))
+                    # il tocco sulle righe di prima deve aprire la prenotazione nel giorno dov'è adesso
+                    conn.execute("UPDATE clienti_comunicazioni SET rif = ? WHERE prenotazione_id = ? "
+                                 "AND fonte IN ('prenotazione', 'prenotazione_mail') AND rif != ?", (giorno, pid, giorno))
         chiave = f"pren:{pid}:esito"
         if st.get("venuto"):
             g.metti(chiave, quando=quando_pasto, verso="da_lui",
@@ -594,7 +603,7 @@ def _allinea_prenotazioni(g: _Giro, completo: bool) -> None:
         if p.get("reminder_at"):
             g.metti(f"pren:{pid}:promemoria", quando=p["reminder_at"], verso="da_noi",
                     frase=f"Promemoria mandato per il {_gm(giorno)}", **base)
-    _annota(conn, "com_cursore_pren", massimo, "Comunicazioni: ultima prenotazione già nel registro")
+    _annota(conn, "com_cursore_pren", massimo, "Tecnico: comunicazioni, ultima prenotazione già nel registro")
     if _tabella(conn, "prenotazioni_email_log"):
         testi = {"conferma": "Conferma di prenotazione mandata", "annullata": "Avviso di annullamento mandato"}
         for r in conn.execute(
@@ -628,7 +637,7 @@ def _allinea_recensioni(g: _Giro, completo: bool) -> None:
         if (r["risposta"] or "").strip() and r["risposta_at"]:
             g.metti(f"rec:{r['review_uuid']}:risposta", quando=r["risposta_at"], verso="da_noi",
                     frase=f"Risposta alla recensione: «{' '.join(r['risposta'].split())}»", **comuni)
-    _annota(conn, "com_cursore_recensioni", inizio, "Comunicazioni: recensioni già nel registro fino a")
+    _annota(conn, "com_cursore_recensioni", inizio, "Tecnico: comunicazioni, recensioni già nel registro fino a")
 
 
 def allinea(completo: bool = False, forza: bool = True) -> Dict[str, Any]:
@@ -680,9 +689,9 @@ def allinea(completo: bool = False, forza: bool = True) -> Dict[str, Any]:
             passo("prenotazioni", lambda: _allinea_prenotazioni(g, completo))
             passo("recensioni", lambda: _allinea_recensioni(g, completo))
             ora = adesso()
-            _annota(conn, "com_ultimo_allineamento", ora, "Comunicazioni: ultimo allineamento del registro")
+            _annota(conn, "com_ultimo_allineamento", ora, "Tecnico: comunicazioni, ultimo allineamento del registro")
             if completo:
-                _annota(conn, "com_ultimo_completo", ora, "Comunicazioni: ultimo allineamento completo del registro")
+                _annota(conn, "com_ultimo_completo", ora, "Tecnico: comunicazioni, ultimo allineamento completo del registro")
             conn.commit()
             return {"nuove": g.nuove, "cambiate": g.cambiate, "completo": completo,
                     "secondi": round(time.time() - t0, 2), **({"errori": errori} if errori else {})}
@@ -772,7 +781,7 @@ class _Aperti:
 
     def __init__(self, conn, vista: Dict[str, Any]):
         self.conn = conn
-        self.posta: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        self.posta: Dict[str, Dict[str, Any]] = {}       # message-id → stato dello scambio, come in Posta
         self.etichette: Dict[str, str] = {}
         self._wa: Dict[str, Optional[str]] = {}
         self._wa_attrezzi = None
@@ -786,12 +795,6 @@ class _Aperti:
                 from app.services import email_caselle_service as caselle
                 from app.services import email_stati_service as stati_srv
                 self.etichette = dict(stati_srv.ETICHETTE)
-                el = caselle.elenco(anche_massive=False, limite=10 ** 6, solo=caselle_viste,
-                                    vede_trgb=bool(vista.get("posta_trgb")))
-                for m in el.get("mail") or []:
-                    st = m.get("stato") or {}
-                    self.posta[(m.get("fonte"), str(m.get("id")))] = {
-                        "valore": st.get("valore"), "scambio": m.get("scambio"), "risposto": bool(m.get("risposto"))}
                 ec, _ = _posta()
                 if ec is not None:
                     try:                          # la sigla dello scambio anche per le mail mandate da noi
@@ -799,6 +802,17 @@ class _Aperti:
                         self._sigla_di = stati_srv.sigla
                     finally:
                         ec.close()
+                el = caselle.elenco(anche_massive=False, limite=10 ** 6, solo=caselle_viste,
+                                    vede_trgb=bool(vista.get("posta_trgb")))
+                for m in el.get("mail") or []:    # una mail ha più copie (cartelle, caselle): si ritrova dal message-id
+                    da_trgb = m.get("fonte") == "trgb"
+                    mid = ((self._quadro.mid_trgb if da_trgb else self._quadro.mid_casella).get(m.get("id"))
+                           if self._quadro else None)
+                    st = m.get("stato") or {}
+                    if mid and mid not in self.posta:
+                        self.posta[mid] = {"valore": st.get("valore"), "scambio": m.get("scambio"),
+                                           "risposto": bool(m.get("risposto")),
+                                           "pagina": f"/clienti/posta?{'id' if da_trgb else 'pid'}={m.get('id')}"}
             except Exception as e:  # noqa: BLE001 — senza posta le righe restano, senza «aspetta»
                 logger.debug("stati della posta non disponibili: %s", e)
 
@@ -809,12 +823,12 @@ class _Aperti:
             self._sigle[message_id] = self._sigla_di(self._quadro.radice(message_id))
         return self._sigle[message_id]
 
-    def di_mail(self, fonte: str, fonte_id: Optional[str]) -> Dict[str, Any]:
-        st = self.posta.get(("casella" if fonte == "posta" else "trgb", str(fonte_id)))
+    def di_mail(self, message_id: Optional[str]) -> Dict[str, Any]:
+        st = self.posta.get(message_id or "")
         if not st:
             return {}
         v = st["valore"]
-        out = {"scambio": st["scambio"], "stato_posta": self.etichette.get(v, v)}
+        out = {"scambio": st["scambio"], "stato_posta": self.etichette.get(v, v), "pagina": st["pagina"]}
         if v in ("da_guardare", "tocca_a_me") and not st["risposto"]:
             out["aspetta"] = "noi"            # come «da rispondere» della pagina Posta
         elif v == "aspetto_loro":
@@ -878,9 +892,9 @@ def _righe_out(righe, aperti: _Aperti) -> List[Dict[str, Any]]:
         if (r["n"] or 1) > 1:
             d["messaggi"] = r["n"]
         coll = {k: r[k] for k in ("prenotazione_id", "preventivo_id") if r[k]}
-        aspetta, porta_stato = None, False
+        aspetta, porta_stato, st = None, False, {}
         if r["fonte"] in ("posta", "posta_trgb", "preventivo_invio") and r["canale"] != "whatsapp":
-            st = aperti.di_mail(r["fonte"], r["fonte_id"]) if r["fonte"] != "preventivo_invio" else {}
+            st = aperti.di_mail(r["rif"]) if r["fonte"] != "preventivo_invio" else {}
             sigla = st.get("scambio") or aperti.scambio(r["rif"])
             if sigla:
                 coll["scambio"] = sigla
@@ -903,6 +917,8 @@ def _righe_out(righe, aperti: _Aperti) -> List[Dict[str, Any]]:
         if coll:
             d["collegamento"] = coll
         apri = _apri(r)
+        if apri and r["fonte"] in ("posta", "posta_trgb") and st.get("pagina"):
+            apri["pagina"] = st["pagina"]         # la copia che la pagina Posta mostra a chi legge
         if apri:
             d["apri"] = apri
         elif r["fonte_sparita"]:
@@ -1177,6 +1193,10 @@ def avvia_periodico() -> None:
         while True:
             minuti = _RIPIEGO["com_allinea_minuti"]
             try:
+                # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+                from app.platform.module_loader import lavoro_fermo
+                if lavoro_fermo("clienti_comunicazioni_router"):
+                    continue
                 conn = get_clienti_conn()
                 try:
                     crea_tabelle_comunicazioni(conn)

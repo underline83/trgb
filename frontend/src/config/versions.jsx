@@ -641,6 +641,14 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.61 (2026-12-11): COMUNICAZIONI col cliente, primo passo (Marco 8-10/12, Q #496) — scheda cliente › linguetta «Comunicazioni»:
+    //   lo storico in ordine di data di mail (tutte le caselle, ricevute e mandate), chat WhatsApp, prenotazioni (fatta, cambiata,
+    //   cancellata, no-show, visita), preventivi, recensioni TheFork. Entra tutto, anche l'automatico, con quattro tag a valori fissi
+    //   (canale, verso, natura, argomento) e i filtri; «aspetta noi / aspetta lui» dagli stati di Posta e di WhatsApp; il tocco apre
+    //   la mail, la chat o la prenotazione. Recapiti collegati a mano alla scheda (altre mail, altri numeri). Registro
+    //   clienti_comunicazioni allineato alle fonti (mig 266), tre letture: /clienti/{id}/comunicazioni, /clienti/comunicazioni/recapito,
+    //   /clienti/comunicazioni/cerca. ComunicazioniCliente 1.0, ClientiScheda 3.4, clienti_comunicazioni_service 1.0.
+    //   Secondo passo (da fare): «Storico» dentro Posta e WhatsApp, strumento del connettore, righe dalle notifiche TheFork.
     // 3.60 (2026-12-03): Posta — nomi degli stati scelti da Marco: Nuova / Da rispondere / Risposta / Gestita (prima Da guardare /
     //   Tocca a me / Aspetto loro / Chiusa). Solo etichette: i valori salvati non cambiano. Il filtro «Da rispondere» di prima
     //   (mail senza risposta) si chiama «Senza risposta». ClientiPosta 1.11, email_stati_service 1.2, connettore 1.30.
@@ -818,7 +826,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.60",
+    version: "3.61",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -1232,6 +1240,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.30 (2026-12-11): mig 266 — clienti_comunicazioni, clienti_comunicazioni_chi, clienti_recapiti (registro delle comunicazioni col cliente).
     // 6.28 (2026-12-04): mig 264 — turni_ore_mese + turni_ore_mese_correzioni («Ore del mese» per lo studio paghe) e festivi in dipendenti_settings.
     // 6.29 (2026-12-08): mig 265 — occasione «Gourmantico» sulle prenotazioni vecchie che l'avevano solo in nota.
     // 6.27 (2026-12-03): mig 263 — email_posta_stati (stato degli scambi di posta: da guardare / tocca a me / aspetto loro / chiusa).
@@ -1439,7 +1448,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.29",
+    version: "6.30",
     label: "Sistema",
     status: "stabile",
     color: "green",
