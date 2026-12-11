@@ -704,6 +704,10 @@ app.mount(
 #
 # Mappa router_file → module_id in core/moduli/<id>/module.json (R8a).
 
+# 2026-12-11 (moduli a caldo): anche gli «if module_loader.router_da_montare(...)» qui
+# sotto, che preparano le tabelle e avviano i lavori periodici, seguono la stessa regola
+# di _mount: in modo «blocca» partono tutti, e ogni lavoro controlla da sé il modulo a
+# ogni giro (module_loader.lavoro_fermo); in «registra»/«off» è tutto come prima.
 _mount_log_active = []
 _mount_log_skipped = []
 
@@ -750,7 +754,7 @@ _mount("menu_carta_router", menu_carta_router.public_router, prefix="/menu-carta
 # Init schema 1 volta al boot (pattern Vini magazzino) per evitare CREATE TABLE
 # concorrenti su prima request (riduce rischio di lock SQLite).
 # NB: l'init avviene anche se il modulo è disattivato — è no-op (CREATE IF NOT EXISTS).
-if module_loader.is_router_active("pranzo_router"):
+if module_loader.router_da_montare("pranzo_router"):
     try:
         from app.repositories.pranzo_repository import init_pranzo_db
         init_pranzo_db()
@@ -782,7 +786,7 @@ _mount("turni_router", turni_router)
 _mount("turni_ore_mese_router", turni_ore_mese_router)
 _mount("intermittenti_router", intermittenti_router)
 _mount("email_router", email_router)
-if module_loader.is_router_active("email_router"):
+if module_loader.router_da_montare("email_router"):
     # Posta in arrivo (M.D lettura, 2026-11-13): IMAP in sola lettura ogni N minuti.
     # Parte solo se il canale ha credenziali e la lettura è attiva (email_lettura.json).
     try:
@@ -829,7 +833,7 @@ _mount("clienti_rubrica_router", clienti_rubrica_router)
 # Template di risposta (2026-11-26) PRIMA di clienti_router, per la stessa ragione
 _mount("clienti_risposte_router", clienti_risposte_router)
 _mount("clienti_router", clienti_router)
-if module_loader.is_router_active("clienti_router"):
+if module_loader.router_da_montare("clienti_router"):
     # Stelle e segmenti dei clienti: ricalcolo completo una volta al giorno (2026-11-16, mig 236)
     from app.services.clienti_profilo_service import avvia_periodico as _profilo_clienti
     _profilo_clienti()
@@ -842,19 +846,19 @@ _mount("clienti_giftcard_router", clienti_giftcard_public_router)  # /public/reg
 _mount("prenotazioni_thefork_router", prenotazioni_thefork_public_router)
 _mount("prenotazioni_thefork_router", prenotazioni_thefork_router)
 _mount("prenotazioni_thefork_router", prenotazioni_recensioni_router)
-if module_loader.is_router_active("prenotazioni_thefork_router"):
+if module_loader.router_da_montare("prenotazioni_thefork_router"):
     # Recupero orario degli avvisi TheFork persi (THEFORK_RECUPERO_MINUTI, 0 = spento)
     from app.services.thefork_service import avvia_recupero_periodico as _tf_recupero
     _tf_recupero()
 _mount("prenotazioni_pubblico_router", prenotazioni_pubblico_router)
-if module_loader.is_router_active("prenotazioni_pubblico_router"):
+if module_loader.router_da_montare("prenotazioni_pubblico_router"):
     # Email di promemoria del giorno prima alle prenotazioni dal sito
     from app.services.prenotazioni_sito_service import avvia_promemoria_periodico as _promemoria_sito
     _promemoria_sito()
 # VISITE DEL SITO (modulo sito) — evento pubblico dal sito; la lettura è in Statistiche › Sito
 _mount("sito_pubblico_router", sito_pubblico_router)
 _mount("prenotazioni_router", prenotazioni_router)
-if module_loader.is_router_active("prenotazioni_router"):
+if module_loader.router_da_montare("prenotazioni_router"):
     # Vendita online per fascia decisa dal motore per tavoli (online_automatico: spento | prova | attivo)
     from app.services.prenotazioni_online_auto_service import avvia_periodico as _online_auto
     _online_auto()
@@ -864,7 +868,7 @@ if module_loader.is_router_active("prenotazioni_router"):
 
 # PREVENTIVI (modulo prenotazioni — gestione preventivi eventi)
 _mount("preventivi_router", preventivi_router)
-if module_loader.is_router_active("preventivi_router"):
+if module_loader.router_da_montare("preventivi_router"):
     # Scadenza della conferma: avvisi allo staff X giorni prima e il giorno stesso (2026-11-03)
     from app.services.preventivi_scadenze import avvia_periodico as _scadenze_preventivi
     _scadenze_preventivi()
@@ -913,7 +917,7 @@ _mount("todo_router", todo_router)
 # SCORTE & FRIGORIFERI CUCINA (modulo cucina) — ubicazioni/ripiani + scorte
 # Init schema al boot (stesso pattern di pranzo_db): CREATE IF NOT EXISTS, no-op
 # se la mig 171 è già passata. Serve al locale demo `trgb` e ai fresh install.
-if module_loader.is_router_active("cucina_scorte_router"):
+if module_loader.router_da_montare("cucina_scorte_router"):
     try:
         from app.models.cucina_scorte_db import init_cucina_scorte_db
         init_cucina_scorte_db()
@@ -922,7 +926,7 @@ if module_loader.is_router_active("cucina_scorte_router"):
         print(f"[init] cucina_scorte_db WARN: {_e}")
 _mount("cucina_ubicazioni_router", cucina_ubicazioni_router)
 _mount("cucina_scorte_router", cucina_scorte_router)
-if module_loader.is_router_active("cucina_produzioni_router"):
+if module_loader.router_da_montare("cucina_produzioni_router"):
     try:
         from app.models.cucina_produzioni_db import init_cucina_produzioni_db
         init_cucina_produzioni_db()
@@ -936,7 +940,7 @@ _mount("bevande_router", bevande_router)
 
 # PRATICHE (modulo pratiche) — schema creato all'import del router (init_pratiche_db)
 _mount("pratiche_router", pratiche_router)
-if module_loader.is_router_active("pratiche_router"):
+if module_loader.router_da_montare("pratiche_router"):
     # Il pagamento delle uscite collegate chiude la pratica: controllo ogni N minuti
     # (pratiche_config.controllo_pagamenti_minuti, default 10, 0 = spento) — 2026-11-06
     from app.services.pratiche_pagamenti import avvia as _pratiche_pagamenti
@@ -944,7 +948,7 @@ if module_loader.is_router_active("pratiche_router"):
 
 # CASSA (modulo cassa) — conti iPratico Cloud; schema al boot (init_cassa_conti_db)
 _mount("cassa_ipratico_router", cassa_ipratico_router)
-if module_loader.is_router_active("cassa_ipratico_router"):
+if module_loader.router_da_montare("cassa_ipratico_router"):
     # Scarico notturno dei conti (IPRATICO_CLOUD_ORA, default 05:30; IPRATICO_CLOUD_NOTTE=0 = spento)
     from app.services.ipratico_cloud_service import avvia_scarico_notturno as _ipratico_notte
     _ipratico_notte()

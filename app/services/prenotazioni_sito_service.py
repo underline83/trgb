@@ -564,6 +564,10 @@ def avvia_promemoria_periodico() -> None:
     def _giro():
         time.sleep(120)
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("prenotazioni_pubblico_router"):
+                continue
             try:
                 conn = get_clienti_conn()
                 try:

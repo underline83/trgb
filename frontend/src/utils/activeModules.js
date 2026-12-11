@@ -73,6 +73,44 @@ export function loadActiveModules() {
 }
 
 /**
+ * Moduli a caldo (2026-12-11): rilegge /system/modules e, se l'elenco è cambiato,
+ * avvisa chi usa useActiveModules (Header, Home, StatisticheNav) così il menu si
+ * aggiorna senza ricaricare la pagina. Chiamata quando la pagina torna in vista e
+ * quando il backend risponde «modulo_non_attivo» (vedi config/api.js).
+ * Un errore di rete lascia l'elenco com'era: non si passa mai a «tutto attivo».
+ */
+let _refreshPromise = null;
+export function refreshActiveModules() {
+  if (!_info) return loadActiveModules();
+  if (_refreshPromise) return _refreshPromise;
+  _refreshPromise = fetch(`${API_BASE}/system/modules`, {
+    method: "GET",
+    headers: { "Accept": "application/json" },
+    cache: "no-cache",
+  })
+    .then(r => (r.ok ? r.json() : null))
+    .then(data => {
+      if (!data) return _info;
+      const firma = (i) => JSON.stringify([!!i.wildcard, i.active || [], i.frontend_menu_keys || []]);
+      if (firma(data) !== firma(_info)) {
+        _info = data;
+        console.log(`🧩 ActiveModules aggiornati: ${data.wildcard ? "ALL" : (data.active || []).join(",")}`);
+        _notifySubscribers();
+      }
+      return _info;
+    })
+    .catch(() => _info)
+    .finally(() => { _refreshPromise = null; });
+  return _refreshPromise;
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshActiveModules();
+  });
+}
+
+/**
  * True se la chiave MODULES_MENU `menuKey` è attiva (o wildcard).
  * Default `true` se _info non è ancora caricato (no flicker UI durante boot).
  *
@@ -120,13 +158,15 @@ export function filterMenuByActive(modulesMenu) {
 export function useActiveModules() {
   const [info, setInfo] = useState(_info);
   useEffect(() => {
-    if (_info) {
-      if (info !== _info) setInfo(_info);
-      return;
-    }
-    loadActiveModules().then(() => setInfo(_info));
+    // 2026-12-11: ci si iscrive SEMPRE agli aggiornamenti. Prima, se l'elenco era
+    // già caricato, il componente non si iscriveva e non avrebbe mai visto un cambio.
     const onUpdate = (next) => setInfo(next);
     _subscribers.add(onUpdate);
+    if (_info) {
+      if (info !== _info) setInfo(_info);
+    } else {
+      loadActiveModules().then(() => setInfo(_info));
+    }
     return () => { _subscribers.delete(onUpdate); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

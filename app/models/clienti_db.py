@@ -686,5 +686,98 @@ def init_clienti_db() -> None:
         ('giftcard_importi_rapidi', '[25,50,100,150,200]', 'Importi proposti come bottoni rapidi in emissione (JSON array)')
     """)
 
+    # Registro delle comunicazioni + recapiti collegati (mig 266, 2026-12-11). Qui per le
+    # installazioni nuove: la migrazione salta se clienti.sqlite3 non c'era ancora.
+    crea_tabelle_comunicazioni(conn)
+
     conn.commit()
     conn.close()
+
+
+# ── REGISTRO DELLE COMUNICAZIONI + RECAPITI COLLEGATI (mig 266, 2026-12-11) ──
+# Una riga per comunicazione col cliente (mail, chat WhatsApp del giorno, prenotazione, preventivo,
+# recensione): la scrive clienti_comunicazioni_service allineandosi alle fonti, che restano
+# l'originale. Doc: docs/modulo_clienti_crm.md § Comunicazioni.
+COMUNICAZIONI_IMPOSTAZIONI = (
+    ("com_allinea_minuti", "10",
+     "Comunicazioni: ogni quanti minuti il registro si riallinea da solo alle fonti (posta, WhatsApp, prenotazioni)"),
+    ("com_righe_lettura", "40",
+     "Comunicazioni: quante righe dà una lettura se non lo si chiede (le altre si contano)"),
+    ("com_frase_caratteri", "110",
+     "Comunicazioni: lunghezza massima della frase corta di ogni riga"),
+)
+
+_COMUNICAZIONI_INDICI = {
+    "idx_ccom_cliente": "CREATE INDEX idx_ccom_cliente ON clienti_comunicazioni(cliente_id, quando)",
+    "idx_ccom_quando": "CREATE INDEX idx_ccom_quando ON clienti_comunicazioni(quando)",
+    "idx_ccom_pren": "CREATE INDEX idx_ccom_pren ON clienti_comunicazioni(prenotazione_id)",
+    "idx_ccomchi_valore": "CREATE INDEX idx_ccomchi_valore ON clienti_comunicazioni_chi(valore)",
+    "idx_crec_valore": "CREATE INDEX idx_crec_valore ON clienti_recapiti(valore)",
+    "idx_crec_cliente": "CREATE INDEX idx_crec_cliente ON clienti_recapiti(cliente_id)",
+}
+
+
+def crea_tabelle_comunicazioni(conn) -> None:
+    """Crea (solo se mancano) le tabelle del registro. Nessuna scrittura su sqlite_master a regime."""
+    ci = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table','index')")}
+    if "clienti_comunicazioni" not in ci:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS clienti_comunicazioni (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                chiave          TEXT NOT NULL UNIQUE,
+                quando          TEXT NOT NULL,
+                cliente_id      INTEGER,
+                recapito        TEXT,
+                canale          TEXT NOT NULL,
+                verso           TEXT,
+                natura          TEXT NOT NULL DEFAULT 'a_mano',
+                argomento       TEXT NOT NULL DEFAULT 'altro',
+                argomento_da    TEXT NOT NULL DEFAULT 'auto',
+                frase           TEXT,
+                frase_da        TEXT NOT NULL DEFAULT 'auto',
+                fonte           TEXT NOT NULL,
+                fonte_id        TEXT,
+                rif             TEXT,
+                presso          TEXT,
+                caselle         TEXT,
+                prenotazione_id INTEGER,
+                preventivo_id   INTEGER,
+                n               INTEGER NOT NULL DEFAULT 1,
+                impronta        TEXT,
+                fonte_sparita   INTEGER NOT NULL DEFAULT 0,
+                creata_at       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                aggiornata_at   TEXT
+            )
+        """)
+    if "clienti_comunicazioni_chi" not in ci:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS clienti_comunicazioni_chi (
+                com_id  INTEGER NOT NULL REFERENCES clienti_comunicazioni(id) ON DELETE CASCADE,
+                tipo    TEXT NOT NULL,
+                valore  TEXT NOT NULL,
+                PRIMARY KEY (com_id, valore)
+            )
+        """)
+    if "clienti_recapiti" not in ci:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS clienti_recapiti (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                cliente_id  INTEGER NOT NULL REFERENCES clienti(id) ON DELETE CASCADE,
+                tipo        TEXT NOT NULL CHECK (tipo IN ('email','telefono')),
+                valore      TEXT NOT NULL,
+                nota        TEXT,
+                creato_da   TEXT,
+                creato_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+                UNIQUE (cliente_id, tipo, valore)
+            )
+        """)
+    for nome, sql in _COMUNICAZIONI_INDICI.items():
+        if nome not in ci:
+            conn.execute(sql)
+    try:
+        for chiave, valore, descr in COMUNICAZIONI_IMPOSTAZIONI:
+            if not conn.execute("SELECT 1 FROM clienti_impostazioni WHERE chiave = ?", (chiave,)).fetchone():
+                conn.execute("INSERT INTO clienti_impostazioni (chiave, valore, descrizione) VALUES (?, ?, ?)",
+                             (chiave, valore, descr))
+    except sqlite3.OperationalError:
+        pass  # clienti_impostazioni non c'è ancora: i valori di ripiego stanno nel service

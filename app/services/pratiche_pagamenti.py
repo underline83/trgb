@@ -363,6 +363,10 @@ def avvia() -> None:
     def _ciclo():
         time.sleep(60)  # lascia finire il boot
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("pratiche_router"):
+                continue
             n = minuti()
             if n > 0:
                 try:

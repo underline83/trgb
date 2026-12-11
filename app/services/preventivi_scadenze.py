@@ -342,6 +342,10 @@ def avvia_periodico(minuti: int = 60) -> None:
     def _ciclo():
         time.sleep(180)
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("preventivi_router"):
+                continue
             try:
                 r = controlla_scadenze()
                 if r.get("avvisi"):

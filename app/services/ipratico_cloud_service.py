@@ -523,6 +523,10 @@ def avvia_scarico_notturno() -> None:
                 return
             _stato_notte["prossimo"] = prossima.strftime("%Y-%m-%d %H:%M")
             time.sleep(max(60.0, (prossima - adesso).total_seconds()))
+            # Moduli a caldo (2026-12-11): a modulo spento la notte salta.
+            from app.platform.module_loader import is_router_active
+            if not is_router_active("cassa_ipratico_router"):
+                continue
             if not configurato():
                 continue
             try:

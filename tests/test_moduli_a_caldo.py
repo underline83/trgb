@@ -134,6 +134,29 @@ def test_file_rotto_all_avvio_default_tutto_attivo():
     assert c.get("/cassa_router").status_code == 200
 
 
+def test_lavoro_fermo_segue_il_file_senza_riavvio():
+    root = _radice(["vini"])
+    _app(root, "registra")
+    os.environ["TRGB_MODULI_PAUSA_SPENTO"] = "0"       # nelle prove non si aspetta
+    assert module_loader.lavoro_fermo("vini_router") is False
+    assert module_loader.lavoro_fermo("cassa_router") is True
+    assert module_loader.lavoro_fermo("auth_router") is False          # platform: mai fermo
+    assert module_loader.lavoro_fermo("senza_modulo_router") is False  # non classificato: mai fermo
+    _scrivi(root, ["cassa"])
+    assert module_loader.lavoro_fermo("vini_router") is True
+    assert module_loader.lavoro_fermo("cassa_router") is False
+
+
+def test_lavoro_fermo_aspetta_la_pausa():
+    root = _radice([])
+    _app(root, "registra")
+    os.environ["TRGB_MODULI_PAUSA_SPENTO"] = "0.2"
+    t0 = time.monotonic()
+    assert module_loader.lavoro_fermo("vini_router") is True
+    assert time.monotonic() - t0 >= 0.19
+    os.environ["TRGB_MODULI_PAUSA_SPENTO"] = "0"
+
+
 def test_modo_sconosciuto_vale_registra():
     os.environ["TRGB_MODULI_PORTIERE"] = "boh"
     assert module_loader.modo_portiere() == "registra"

@@ -43,6 +43,19 @@ export async function apiFetch(url, options = {}) {
     throw new Error(`Sessione scaduta (401 su ${url}). Reindirizzamento al login.`);
   }
 
+  // Moduli a caldo (2026-12-11): il backend ha risposto «modulo_non_attivo» (un
+  // modulo spento mentre la pagina era aperta) → rileggo l'elenco dei moduli così
+  // il menu si aggiorna. Si guarda una copia: la risposta resta intera per chi chiama.
+  if (response.status === 404) {
+    response.clone().json()
+      .then((corpo) => {
+        if (corpo?.detail?.codice === "modulo_non_attivo") {
+          import("../utils/activeModules").then((m) => m.refreshActiveModules());
+        }
+      })
+      .catch(() => {});
+  }
+
   if (token && response.ok) segnaSessioneViva();
   return response;
 }

@@ -1119,6 +1119,10 @@ def avvia_recupero_periodico() -> None:
         time.sleep(300)  # lascia finire l'avvio del backend
         prossimo_completo = 0.0
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("prenotazioni_thefork_router"):
+                continue
             fai_completo = time.monotonic() >= prossimo_completo
             try:
                 if credenziali_presenti():

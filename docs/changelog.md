@@ -3,8 +3,34 @@
 
 ---
 
+## 2026-12-11 — Moduli a caldo, secondo pezzo: lavori periodici e menu `[core]`
+Toglie i due limiti che impedivano di passare il portiere a `blocca`. DA PUSHARE. Per l'osteria (moduli `*`, modo `registra`) non cambia niente.
+
+### Aggiunto
+- `module_loader.py` v1.2: `lavoro_fermo(router)` — a modulo spento aspetta `TRGB_MODULI_PAUSA_SPENTO` secondi (default 60) e dice al giro di non fare niente.
+- Otto lavori periodici lo chiamano in cima a ogni giro: profilo clienti, recupero TheFork, promemoria prenotazioni dal sito, online automatico, opzioni scadute, scadenze preventivi, pagamenti pratiche, scarico notturno iPratico. (La posta in arrivo no: `email_router` non appartiene a un modulo vendibile.)
+- Frontend `utils/activeModules.js`: `refreshActiveModules()` rilegge i moduli quando la pagina torna in vista e quando il backend risponde `modulo_non_attivo` (`config/api.js`); il menu si aggiorna senza ricaricare.
+- `tests/test_moduli_a_caldo.py`: 2 prove in più (11 in tutto).
+
+### Cambiato
+- `main.py`: gli 11 `if module_loader.is_router_active(...)` che preparano tabelle e avviano i lavori periodici usano `router_da_montare` (in `blocca` partono tutti; in `registra`/`off` come prima).
+
+### Corretto
+- `useActiveModules`: se l'elenco dei moduli era già caricato il componente non si iscriveva agli aggiornamenti, quindi non avrebbe mai visto un cambio.
+
+### Verificato / NON verificato
+- 11 prove backend verdi; build del frontend passa, controllo dei chunk verde, il pacchetto parte in jsdom e disegna la pagina di login.
+- NON provati dal vivo: gli otto lavori periodici (la modifica è una riga di controllo in cima al giro; con tutti i moduli accesi risponde subito «lavora») e il menu che si aggiorna a modulo spento (l'osteria non ha moduli spenti).
+
+### Resta prima di `blocca`
+- Una pagina di un modulo spento si apre ancora scrivendo l'indirizzo a mano (mostra i suoi errori): serve una pagina «modulo non attivo».
+- Il connettore MCP: da controllare quando rilegge i moduli.
+- Decidere su quale istanza provarlo: la pulita, non l'osteria.
+
+---
+
 ## 2026-12-09 — Moduli a caldo: il «portiere» sui router (solo registro) `[core]`
-Primo codice della console centrale (Fase 1 di `spec_console_centrale.md`). Marco ha scelto la strada A fra tre. DA PUSHARE.
+Primo codice della console centrale (Fase 1 di `spec_console_centrale.md`). Marco ha scelto la strada A fra tre. Pushato l'11/12 (`8055d6f0`) e controllato da fuori: portiere presente in `/system/modules`, pagine pubbliche dei moduli 200, protette 401.
 
 ### Aggiunto
 - `app/platform/module_loader.py` v1.1: `dipendenze_per(router_file)` mette davanti a ogni router di un modulo un controllo che a ogni richiesta chiede se il modulo è attivo adesso. Modo da `TRGB_MODULI_PORTIERE`: `registra` (default: monta come prima, conta e scrive nel log cosa avrebbe bloccato, lascia passare), `blocca` (monta tutto, 404 `modulo_non_attivo` ai moduli spenti: accendere e spegnere vale subito), `off` (come la v1.0).

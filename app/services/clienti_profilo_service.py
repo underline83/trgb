@@ -391,6 +391,10 @@ def avvia_periodico() -> None:
     def _ciclo():
         time.sleep(90)
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("clienti_router"):
+                continue
             try:
                 if _da_ricalcolare():
                     t0 = time.time()

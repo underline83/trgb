@@ -316,6 +316,10 @@ def avvia_periodico(minuti: int = 10) -> None:
     def _ciclo():
         time.sleep(120)
         while True:
+            # Moduli a caldo (2026-12-11): a modulo spento il giro aspetta e non fa niente.
+            from app.platform.module_loader import lavoro_fermo
+            if lavoro_fermo("prenotazioni_router"):
+                continue
             # Prima il calendario chiusure (anche col motore spento): turni chiusi
             # → fasce chiuse e online chiuso su TheFork; idempotente. — 2026-11-19
             try:

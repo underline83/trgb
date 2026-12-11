@@ -1,4 +1,4 @@
-# @version: v1.1 — moduli a caldo: «portiere» sui router (2026-12-09); v1.0 R8b (2026-05-02)
+# @version: v1.2 — lavori periodici a caldo (2026-12-11); v1.1 «portiere» sui router (2026-12-09); v1.0 R8b (2026-05-02)
 # -*- coding: utf-8 -*-
 """
 TRGB Module Loader — Feature flags per locale (R8 architettura modulare).
@@ -33,9 +33,11 @@ Moduli a caldo (v1.1, 2026-12-09 — Fase 1 di docs/spec_console_centrale.md):
                  il portiere conta e scrive nel log cosa AVREBBE bloccato, e lascia passare.
       blocca   → si montano TUTTI i router; il portiere risponde 404 a quelli di un
                  modulo spento. Accendere/spegnere un modulo vale subito, senza riavvio.
-  - LIMITE NOTO: i lavori periodici (promemoria, recuperi, scarichi notturni) partono
-    in main.py solo se il modulo è attivo ALL'AVVIO. Finché non controllano il modulo
-    a ogni giro, un modulo acceso a caldo non li ha e uno spento a caldo li tiene.
+  - Lavori periodici (promemoria, recuperi, scarichi notturni) — v1.2, 2026-12-11:
+    ogni giro chiama lavoro_fermo(router) e a modulo spento non fa niente. In modo
+    «blocca» main.py li avvia tutti (router_da_montare), così un modulo acceso a
+    caldo li ha già; in «registra»/«off» partono come prima, solo se il modulo è
+    attivo all'avvio.
 
 Modulo: platform/loader.
 """
@@ -337,6 +339,27 @@ def dipendenze_per(router_file_name: str) -> list:
             )
 
     return [Depends(_portiere)]
+
+
+def lavoro_fermo(router_file_name: str) -> bool:
+    """
+    Per i lavori periodici (thread avviati da main.py): in cima a ogni giro
+        if lavoro_fermo("x_router"): continue
+    Modulo attivo → False subito, il giro lavora come sempre.
+    Modulo spento → aspetta TRGB_MODULI_PAUSA_SPENTO secondi (default 60) e torna
+    True: il giro non fa niente e ricontrolla. Così un modulo riacceso riparte da
+    solo entro la pausa, e uno spento smette di mandare promemoria e scarichi.
+    """
+    if is_router_active(router_file_name):
+        return False
+    try:
+        pausa = float(os.environ.get("TRGB_MODULI_PAUSA_SPENTO", "60") or 60)
+    except ValueError:
+        pausa = 60.0
+    if pausa > 0:
+        import time
+        time.sleep(pausa)
+    return True
 
 
 def get_portiere_info() -> dict:
