@@ -358,6 +358,8 @@ def init_dipendenti_db() -> None:
         "colore TEXT",
         "a_chiamata INTEGER DEFAULT 0",
         "trasmissione_telematica INTEGER DEFAULT 0",
+        # Dimissione (mig 267): v. app/services/accesso_dimessi.py
+        "data_dimissione TEXT",
     ]:
         try:
             cur.execute(f"ALTER TABLE dipendenti ADD COLUMN {col_def}")

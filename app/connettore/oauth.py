@@ -1,4 +1,5 @@
-# @version: v1.2 (2026-10-20) — Q nel browser: link d'accesso usa-e-getta (accesso_browser)
+# @version: v1.3 (2026-12-11) — accessi esterni: indirizzi di ritorno dagli accessi attivi, codici e token legati all'accesso, pagina che dice cosa si autorizza
+# v1.2 (2026-10-20) — Q nel browser: link d'accesso usa-e-getta (accesso_browser)
 # v1.1 (2026-10-16) — la chiave di Q: ingresso da server a server (identità «Q», superadmin)
 # -*- coding: utf-8 -*-
 """
@@ -36,6 +37,14 @@ VOLTA SOLA. Claude lo apre nel browser, la pagina /accesso-q lo scambia (POST
 Nessuna password esiste né passa in chat. La sessione dura quanto un login normale
 (ACCESS_TOKEN_EXPIRE_MINUTES) e i rinnovi non la allungano oltre. Anche questa porta
 esiste solo con TRGB_CHIAVE_Q nel .env.
+
+Gli accessi esterni (dal 2026-12-11, decisione di Marco; accessi.py e
+docs/connettore_accessi_esterni.md): un servizio che non è Claude entra solo se esiste un
+ACCESSO attivo col suo indirizzo di ritorno. L'autorizzazione resta quella di sempre
+(utente e PIN di un amministratore), ma la pagina dice che cosa si sta aprendo (nome,
+livello, aree) e codice e token nascono legati a quell'accesso (`accesso_id`). A ogni
+chiamata l'accesso si rilegge: revocato o scaduto, il token non apre più niente. I limiti
+(livello, aree) li impone server.py, strumento per strumento.
 """
 from __future__ import annotations
 
@@ -61,6 +70,7 @@ from mcp.server.auth.provider import (
     RegistrationError, TokenError, construct_redirect_uri)
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
+from app.connettore import accessi
 from app.models.connettore_db import get_connettore_conn
 from app.services import auth_service
 from app.services.permessi import ha_ruoli
@@ -78,6 +88,7 @@ RUOLI_AUTORIZZATI = ("admin",)            # superadmin implicito (M.G)
 
 RITORNI = ("https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback")
 LOCALI = ("localhost", "127.0.0.1", "::1")
+CLAIM_ACCESSO = "trgb_accesso"            # nel token di un accesso esterno: il suo id
 
 
 def impronta(segreto: str) -> str:
@@ -88,11 +99,22 @@ def adesso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def ritorno_ammesso(uri: str) -> bool:
+def ritorno_di_casa(uri: str) -> bool:
+    """Claude e l'Inspector sul Mac: gli indirizzi che entrano senza un accesso esterno."""
     if uri in RITORNI:
         return True
     u = urlparse(uri)
     return u.scheme == "http" and u.hostname in LOCALI
+
+
+def ritorno_ammesso(uri: str) -> bool:
+    """Claude, localhost, oppure l'indirizzo di un accesso esterno ATTIVO (riletto ora)."""
+    return ritorno_di_casa(uri) or accessi.per_ritorno(uri) is not None
+
+
+def accesso_del_ritorno(uri: str) -> Optional[dict]:
+    """L'accesso esterno a cui porta questo indirizzo; None per Claude e localhost."""
+    return None if ritorno_di_casa(uri) else accessi.per_ritorno(uri)
 
 
 SOGGETTO_Q = "q:servizio"     # il soggetto dei token di Q: i due punti non stanno negli username
@@ -195,6 +217,9 @@ class Fornitore:
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         if params.resource and params.resource.rstrip("/") != self.risorsa.rstrip("/"):
             raise AuthorizeError("invalid_target", "Questo server autorizza solo TRGB.")
+        if not ritorno_ammesso(str(params.redirect_uri)):
+            # un client registrato quando il suo accesso esterno c'era, e ora non c'è più
+            raise AuthorizeError("access_denied", "Questo servizio non ha più un accesso a TRGB.")
         ora = time.time()
         for k in [k for k, v in self._richieste.items() if v["scade"] < ora]:
             del self._richieste[k]
@@ -214,6 +239,11 @@ class Fornitore:
         if not ric:
             return self._scaduta()
         params: AuthorizationParams = ric["params"]
+        ritorno = str(params.redirect_uri)
+        acc = accesso_del_ritorno(ritorno)
+        if acc is None and not ritorno_di_casa(ritorno):
+            self._richieste.pop(rid, None)           # l'accesso è stato chiuso mentre la pagina era aperta
+            return self._scaduta()
         if campo("annulla"):
             self._richieste.pop(rid, None)
             return RedirectResponse(construct_redirect_uri(
@@ -236,16 +266,19 @@ class Fornitore:
         c = self.con()
         try:
             c.execute("""INSERT INTO connettore_oauth_codici
-                             (hash, client_id, username, dati, scade, creato_il)
-                         VALUES (?,?,?,?,?,?)""",
+                             (hash, client_id, username, dati, scade, creato_il, accesso_id)
+                         VALUES (?,?,?,?,?,?,?)""",
                       (impronta(codice), ric["client"].client_id, username, json.dumps({
                           "code_challenge": params.code_challenge,
                           "redirect_uri": str(params.redirect_uri),
                           "esplicito": params.redirect_uri_provided_explicitly,
-                          "resource": params.resource}), time.time() + DURATA_CODICE, adesso()))
+                          "resource": params.resource}), time.time() + DURATA_CODICE, adesso(),
+                       acc["id"] if acc else None))
             c.commit()
         finally:
             c.close()
+        if acc:
+            print(f"🔌 Accesso esterno «{acc['nome']}» autorizzato da {username}")
         return RedirectResponse(construct_redirect_uri(
             str(params.redirect_uri), code=codice, state=params.state), status_code=302)
 
@@ -258,7 +291,16 @@ class Fornitore:
         ric = self._richieste[rid]
         cliente = ric["client"].client_name or "Un client senza nome"
         verso = urlparse(str(ric["params"].redirect_uri)).netloc
+        acc = accesso_del_ritorno(str(ric["params"].redirect_uri))
+        if acc:
+            aree = ", ".join(a for a in acc["aree"])
+            cosa = (f"si collega come accesso esterno <b>{html.escape(acc['nome'])}</b>: "
+                    f"<b>{html.escape(acc['livello_nome'])}</b>, aree {html.escape(aree)}. Potrà fare a tuo nome "
+                    f"solo questo, e ogni sua chiamata resta nel registro.")
+        else:
+            cosa = "chiede di leggere e scrivere nel gestionale a tuo nome."
         corpo = (MODULO.replace("__LOCALE__", html.escape(self.nome_locale))
+                 .replace("__COSA__", cosa)
                  .replace("__CLIENTE__", html.escape(cliente))
                  .replace("__VERSO__", html.escape(verso))
                  .replace("__RICHIESTA__", html.escape(rid))
@@ -301,21 +343,33 @@ class Fornitore:
                           (adesso(), famiglia, impronta(authorization_code.code))).rowcount
             if n != 1:
                 raise TokenError("invalid_grant", "Il codice è già stato usato.")
-            tok = self._emetti(c, client.client_id, authorization_code.subject, famiglia)
+            r = c.execute("SELECT accesso_id FROM connettore_oauth_codici WHERE hash = ?",
+                          (impronta(authorization_code.code),)).fetchone()
+            if r["accesso_id"] is not None and not self._accesso_vivo(r["accesso_id"]):
+                raise TokenError("invalid_grant", "L'accesso esterno è stato chiuso.")
+            tok = self._emetti(c, client.client_id, authorization_code.subject, famiglia, r["accesso_id"])
             c.commit()
             return tok
         finally:
             c.close()
 
-    def _emetti(self, c, client_id: str, username: str, famiglia: str) -> OAuthToken:
+    @staticmethod
+    def _accesso_vivo(accesso_id) -> bool:
+        """L'accesso esterno di un codice o di un token, riletto ora: c'è ed è attivo."""
+        acc = accessi.leggi(accesso_id)
+        return bool(acc and acc["attivo"])
+
+    def _emetti(self, c, client_id: str, username: str, famiglia: str,
+                accesso_id: Optional[int] = None) -> OAuthToken:
         accesso, rinnovo = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         ora, quando = int(time.time()), adesso()
         for segreto, tipo, durata in ((accesso, "accesso", DURATA_ACCESSO),
                                       (rinnovo, "rinnovo", DURATA_RINNOVO)):
             c.execute("""INSERT INTO connettore_oauth_token
-                             (hash, tipo, client_id, username, famiglia, scade, creato_il)
-                         VALUES (?,?,?,?,?,?,?)""",
-                      (impronta(segreto), tipo, client_id, username, famiglia, ora + durata, quando))
+                             (hash, tipo, client_id, username, famiglia, scade, creato_il, accesso_id)
+                         VALUES (?,?,?,?,?,?,?,?)""",
+                      (impronta(segreto), tipo, client_id, username, famiglia, ora + durata, quando,
+                       accesso_id))
         return OAuthToken(access_token=accesso, token_type="Bearer", expires_in=DURATA_ACCESSO,
                           refresh_token=rinnovo, scope=SCOPE)
 
@@ -335,13 +389,15 @@ class Fornitore:
             return None
         if not utente_attivo(r["username"]):
             return None
+        if r["accesso_id"] is not None and not self._accesso_vivo(r["accesso_id"]):
+            return None
         return RefreshToken(token=refresh_token, client_id=r["client_id"], scopes=[SCOPE],
                             expires_at=r["scade"], resource=self.risorsa, subject=r["username"])
 
     async def exchange_refresh_token(self, client, refresh_token: RefreshToken, scopes: list[str]) -> OAuthToken:
         c = self.con()
         try:
-            r = c.execute("SELECT famiglia, username FROM connettore_oauth_token WHERE hash = ?",
+            r = c.execute("SELECT famiglia, username, accesso_id FROM connettore_oauth_token WHERE hash = ?",
                           (impronta(refresh_token.token),)).fetchone()
             n = c.execute("""UPDATE connettore_oauth_token SET revocato_il = ?, motivo = 'ruotato', usato_il = ?
                              WHERE hash = ? AND revocato_il IS NULL""",
@@ -352,7 +408,7 @@ class Fornitore:
             c.execute("""UPDATE connettore_oauth_token SET revocato_il = ?, motivo = 'ruotato'
                          WHERE famiglia = ? AND tipo = 'accesso' AND revocato_il IS NULL""",
                       (adesso(), r["famiglia"]))
-            tok = self._emetti(c, client.client_id, r["username"], r["famiglia"])
+            tok = self._emetti(c, client.client_id, r["username"], r["famiglia"], r["accesso_id"])
             c.commit()
             return tok
         finally:
@@ -376,8 +432,11 @@ class Fornitore:
             c.close()
         if not r or not utente_attivo(r["username"]):
             return None
+        if r["accesso_id"] is not None and not self._accesso_vivo(r["accesso_id"]):
+            return None                              # accesso esterno revocato o scaduto
         return AccessToken(token=token, client_id=r["client_id"], scopes=[SCOPE],
-                           expires_at=r["scade"], resource=self.risorsa, subject=r["username"])
+                           expires_at=r["scade"], resource=self.risorsa, subject=r["username"],
+                           claims={CLAIM_ACCESSO: r["accesso_id"]} if r["accesso_id"] is not None else None)
 
     # ── revocare ──
     async def revoke_token(self, token) -> None:
@@ -438,7 +497,7 @@ GOBBE = """<svg class="gobbe" viewBox="15 28 155 28" aria-hidden="true"><g fill=
 
 MODULO = STILE + """<form method="post" action="/oauth/pin">""" + GOBBE + """
   <h1>TRGB</h1><h2>__LOCALE__</h2>
-  <p><b>__CLIENTE__</b> chiede di leggere e scrivere nel gestionale a tuo nome. Il codice
+  <p><b>__CLIENTE__</b> __COSA__ Il codice
   tornerà a <b>__VERSO__</b>. Se sei tu, entra con utente e PIN.</p>
   <input type="hidden" name="richiesta" value="__RICHIESTA__">
   <label for="utente">Utente</label>

@@ -20,6 +20,9 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     role: str
     display_name: Optional[str] = None
+    # Dimessi (mig 267): "pieno" | "solo_buste" (solo le proprie buste paga, fino a accesso_fino)
+    accesso: Optional[str] = None
+    accesso_fino: Optional[str] = None
 
 
 class UserTile(BaseModel):

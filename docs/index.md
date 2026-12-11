@@ -31,6 +31,7 @@ Home del wiki di progetto. Ogni pagina di `docs/` è elencata qui, per argomento
 - 📄 [stato_pagamento_unificato.md](stato_pagamento_unificato.md) — semantica stati pagamento fatture, 3 dimensioni D1/D2/D3 (§15 canonico).
 - 📄 [mattone_calendar.md](mattone_calendar.md) — spec del mattone M.E Calendar.
 - 📄 [connettore_mcp.md](connettore_mcp.md) — mattone M.K: TRGB come connettore MCP di claude.ai (`/mcp`, OAuth con utente e PIN, strumenti delle pratiche).
+- 📄 [connettore_accessi_esterni.md](connettore_accessi_esterni.md) — accessi esterni al connettore (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata.
 - 📄 `../MIGRATIONS_TRGB.md` (root) — registro migrazioni `TRGB_SPECIFIC` (seed/dati tenant Tre Gobbi).
 
 ## ⚙ Regole trasversali (schema)

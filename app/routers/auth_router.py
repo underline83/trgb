@@ -49,6 +49,8 @@ def refresh_token(current_user: dict = Depends(auth_service.get_current_user)):
         "token_type": "bearer",
         "role": role,
         "display_name": user.get("display_name", username.capitalize()),
+        "accesso": current_user.get("accesso"),
+        "accesso_fino": current_user.get("accesso_fino"),
     }
 
 

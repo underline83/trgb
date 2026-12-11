@@ -1,5 +1,6 @@
 // Modulo: dipendenti (sotto-modulo buste-paga) — [core]
-// @version: v1.1 — dentro la nav della sezione Dipendenti (2026-10-19)
+// @version: v1.2 — `soloBuste`: pagina unica dell'utente di un dipendente dimesso (mig 267, 2026-12-11)
+// v1.1 — dentro la nav della sezione Dipendenti (2026-10-19)
 // v1.0 — Le mie buste paga (mig 198, 2026-10-18)
 // Pagina "Le mie buste paga" — TRGB Gestionale
 //
@@ -24,7 +25,10 @@ function fmtData(s) {
   return `${g}/${m}/${y}`;
 }
 
-export default function MieBustePaga() {
+// soloBuste (mig 267): l'utente di un dipendente dimesso ha solo questa pagina — niente
+// nav di sezione, niente Home né turni (il backend risponde 403), «Esci» e la data
+// fino a cui l'accesso resta aperto (`fino`, AAAA-MM-GG).
+export default function MieBustePaga({ soloBuste = false, fino = null, onLogout = null }) {
   const navigate = useNavigate();
   const [dati, setDati] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,10 +90,21 @@ export default function MieBustePaga() {
 
   return (
     <div className="min-h-screen bg-brand-cream">
-      <DipendentiNav current="mie-buste-paga" />
+      {!soloBuste && <DipendentiNav current="mie-buste-paga" />}
       <div className="max-w-3xl mx-auto p-4 sm:p-6">
+        {soloBuste && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-amber-200 bg-amber-50 px-4 py-3">
+            <div className="text-sm text-amber-900">
+              Il tuo accesso è limitato alle tue buste paga
+              {fino ? <> e resta aperto fino al <strong>{fmtData(fino)}</strong>. Scarica quelle che ti servono.</> : "."}
+            </div>
+            {onLogout && <Btn variant="secondary" size="md" onClick={onLogout}>Esci</Btn>}
+          </div>
+        )}
         <div className="mb-4">
-          <button onClick={() => navigate("/")} className="text-sm text-neutral-500 hover:text-neutral-700">← Home</button>
+          {!soloBuste && (
+            <button onClick={() => navigate("/")} className="text-sm text-neutral-500 hover:text-neutral-700">← Home</button>
+          )}
           <h1 className="text-2xl sm:text-3xl font-bold mt-1" style={{ fontFamily: "'Playfair Display', serif" }}>
             📄 Le mie buste paga
           </h1>
@@ -97,9 +112,11 @@ export default function MieBustePaga() {
             {dati?.dipendente ? `${dati.dipendente.nome} ${dati.dipendente.cognome} — ` : ""}
             il tuo archivio, solo le tue buste
           </div>
-          <div className="mt-3">
-            <Btn variant="secondary" size="md" onClick={() => navigate("/miei-turni")}>🗓️ I miei turni</Btn>
-          </div>
+          {!soloBuste && (
+            <div className="mt-3">
+              <Btn variant="secondary" size="md" onClick={() => navigate("/miei-turni")}>🗓️ I miei turni</Btn>
+            </div>
+          )}
         </div>
 
         {error && (

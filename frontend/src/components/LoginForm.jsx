@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import PinPad from "./PinPad";
 import { destinazioneDopoLogin } from "../utils/dopoLogin";
+import { salvaAccesso } from "../config/api";
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
 /* ── Colori ruolo per bordo tile ── */
@@ -78,8 +79,15 @@ export default function LoginForm({ setToken, setRole }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username: selectedUser.username, password: currentPin }),
         });
+        if (res.status === 403) {
+          // PIN giusto ma accesso chiuso (dipendente dimesso, mig 267): si dice perché
+          const j = await res.json().catch(() => ({}));
+          setError(j.detail || "Accesso non più attivo");
+          return false;
+        }
         if (!res.ok) throw new Error("PIN errato");
         const data = await res.json();
+        salvaAccesso(data);
         localStorage.setItem("token", data.access_token);
         localStorage.setItem("role", data.role);
         localStorage.setItem("username", selectedUser.username);

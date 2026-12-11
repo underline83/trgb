@@ -318,11 +318,35 @@ export default function App() {
     localStorage.removeItem("role");
     localStorage.removeItem("username");
     localStorage.removeItem("pin_len");
+    localStorage.removeItem("accesso");
+    localStorage.removeItem("accesso_fino");
     // Dopo «Esci» il prossimo login riparte dalla Home (utils/dopoLogin)
     dimenticaDestinazione();
     window.history.replaceState(null, "", "/");
     setToken(null);
     setRole(null);
+  }
+
+  // Dimessi (mig 267, 2026-12-11): l'utente di un dipendente dimesso vede SOLO le sue
+  // buste paga. Niente Header, niente menu, niente Home: il backend gli risponde 403
+  // su tutto il resto (app/services/accesso_dimessi.py), qui gli si dà una pagina sola.
+  if (localStorage.getItem("accesso") === "solo_buste") {
+    return (
+      <ToastProvider>
+      <BrowserRouter>
+        <ErrorBoundary>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/mie-buste-paga" element={
+              <MieBustePaga soloBuste fino={localStorage.getItem("accesso_fino")} onLogout={handleLogout} />
+            } />
+            <Route path="*" element={<Navigate to="/mie-buste-paga" replace />} />
+          </Routes>
+        </Suspense>
+        </ErrorBoundary>
+      </BrowserRouter>
+      </ToastProvider>
+    );
   }
 
   return (

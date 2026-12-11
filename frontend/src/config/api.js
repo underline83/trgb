@@ -16,6 +16,20 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL;
  *   const res = await apiFetch(`${API_BASE}/endpoint`, { method: "POST", body: JSON.stringify(data) })
  *   const res = await apiFetch(url, { headers: { "Content-Type": "application/json" } })
  */
+// Dimessi (mig 267, 2026-12-11): l'utente di un dipendente dimesso entra per qualche
+// mese solo per le sue buste paga. Il backend lo dice in login e refresh
+// (accesso: "pieno" | "solo_buste", accesso_fino: AAAA-MM-GG); qui si ricorda, e
+// App.jsx mostra il guscio ridotto. È cortesia: il blocco vero è nel backend.
+export function salvaAccesso(data) {
+  if (data?.accesso === "solo_buste") {
+    localStorage.setItem("accesso", "solo_buste");
+    localStorage.setItem("accesso_fino", data.accesso_fino || "");
+  } else {
+    localStorage.removeItem("accesso");
+    localStorage.removeItem("accesso_fino");
+  }
+}
+
 export async function apiFetch(url, options = {}) {
   const token = localStorage.getItem("token");
 
@@ -80,6 +94,12 @@ async function refreshToken() {
       const data = await res.json();
       localStorage.setItem("token", data.access_token);
       if (data.role) localStorage.setItem("role", data.role);
+      // Dimessi (mig 267): se nel frattempo il dipendente è stato dimesso (o riassunto)
+      // l'accesso cambia a sessione aperta → si riparte dalla radice col guscio giusto.
+      if (data.accesso && data.accesso !== (localStorage.getItem("accesso") || "pieno")) {
+        salvaAccesso(data);
+        window.location.replace("/");
+      }
     }
     // Se 401 non facciamo nulla — scatterà al prossimo apiFetch
   } catch {

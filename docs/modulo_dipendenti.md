@@ -95,6 +95,7 @@ Il "menu hub" a tile previsto all'inizio è stato eliminato (sessione 39): la na
 
 ### `dipendenti`
 Anagrafica: `codice` (UNIQUE, auto `DIPNNN` al create), `nome`, `cognome`, `ruolo`, `telefono`, `email`, indirizzo (via/cap/città/provincia/paese), `iban`, `nickname` (mig 081, usato nelle stampe turni), `note`, `attivo`. Estensioni:
+- `data_dimissione TEXT` (mig 267, 2026-12-11): scritta quando il dipendente viene disattivato (oggi, o la data messa in Anagrafica); NULL se attivo o se disattivato prima dell'11/12/2026. Da qui partono i mesi in cui il suo utente vede solo le buste paga — v. §5.1 «Accesso dei dimessi».
 - `costo_orario REAL`, `giorno_paga INTEGER`. Nei DB esistenti lo schema ha ancora DEFAULT 27 (storico, SQLite non lo toglie senza ricreare la tabella): per questo ogni INSERT in `dipendenti` passa esplicitamente il setting `giorno_pagamento_stipendi_default` (15) con `_giorno_paga_default(conn)` (2026-11-16, dipendenti 2.45). La mig 118 aveva portato a 15 i dipendenti di maggio, la mig 235 i tre nati poi col 27 (Nicoli, Spuri, Verderio) e i loro stipendi non pagati.
 - `codice_fiscale`, `data_nascita`, `tipo_rapporto`, `livello`, `qualifica` (popolati dall'import LUL)
 - `reparto_id` (FK reparti, principale), `colore` HEX univoco, `a_chiamata` (mig 073: extra pagato a ore)
@@ -120,7 +121,7 @@ Reparti AGGIUNTIVI oltre al principale: PK `(dipendente_id, reparto_id)`. Vedi �
 Attiva: endpoint upload/lista/download/delete in `dipendenti.py` (§5.8). File in dir tenant-aware `uploads/documenti_dipendenti/<dipendente_id>/` (fallback legacy `app/data/documenti_dipendenti/`).
 
 ### `dipendenti_settings` (mig 118 + 156)
-Chiavi/valori del modulo: `giorno_pagamento_stipendi_default` (15) + i 5 parametri `uni_*` degli intermittenti.
+Chiavi/valori del modulo: `giorno_pagamento_stipendi_default` (15) + i 5 parametri `uni_*` degli intermittenti + `dimessi_mesi_buste_paga` (6, mig 267).
 
 ### `dipendenti_costo_consuntivo` (mig 132, G.3 Fase E)
 Una riga per (anno, mese, matricola) dall'ELAB del consulente: ore, lordo, contributi, ratei, TFR, costo totale + riga sintetica `AZIENDA` con l'INAIL del mese. UNIQUE (anno, mese, matricola).
@@ -227,11 +228,27 @@ CREATE TABLE IF NOT EXISTS dipendenti_presenze (
 | GET | `/dipendenti/` | Lista (query `include_inactive`), include `reparti_extra[]` |
 | POST | `/dipendenti/` | Crea — se `codice` vuoto lo genera il backend come progressivo `DIPNNN` (sessione 40) |
 | PUT | `/dipendenti/{id}` | Aggiorna — `codice_fiscale` e `codice_comunicazione` con `COALESCE(?, colonna)`: un salvataggio che non li porta non li cancella |
-| DELETE | `/dipendenti/{id}` | Soft delete (`attivo=0` + `colore=NULL` per liberare la tinta) |
+| DELETE | `/dipendenti/{id}` | Soft delete (`attivo=0` + `colore=NULL` per liberare la tinta); se era attivo scrive `data_dimissione` = oggi (mig 267) |
 | GET | `/dipendenti/settings/` | Tutti i settings del modulo come dict |
 | PUT | `/dipendenti/settings/{key}` | Upsert di un setting (body `{value}`) |
 
 Il form anagrafica (`DipendentiAnagrafica.jsx`) gestisce anche: reparto principale + reparti extra (checkbox, mig 162), colore, `a_chiamata`, `is_amministratore`, flag `intermittente` + CF + codice comunicazione (unico scrittore di questi campi, vedi `modulo_intermittenti.md` §2-bis), upload documenti allegati.
+
+### Accesso dei dimessi (mig 267, 2026-12-11)
+
+Decisione di Marco dell'11/12/2026: dimesso un dipendente, il suo utente resta aperto 6 mesi solo per leggere le proprie buste paga; tutto il resto è bloccato. Non retroattiva.
+
+| Dipendente | Utente collegato |
+|---|---|
+| attivo | accesso pieno (il suo ruolo) |
+| non attivo, con `data_dimissione`, entro N mesi | «solo_buste»: entra, vede e scarica solo le sue buste paga (ultimo cedolino e TFR compresi); ogni altra chiamata è 403 |
+| non attivo, mesi finiti | «spento»: login rifiutato col motivo, niente tile, i token già emessi non valgono più (401) |
+| non attivo, senza data (disattivato prima dell'11/12/2026) | «spento». Per riaprirgli le buste: scrivere «Dimesso il» in Anagrafica |
+
+- N = `dimessi_mesi_buste_paga` (Impostazioni › Dimessi). Cambiarlo vale subito anche per chi è già dimesso.
+- Admin e superadmin non sono mai toccati; un utente senza dipendente collegato nemmeno. L'utente non viene cancellato: se il dipendente torna attivo la data si azzera e l'accesso è quello di prima.
+- La logica sta in `app/services/accesso_dimessi.py` (platform) ed è applicata in un punto solo, `auth_service.get_current_user`, più il login. Il frontend (`App.jsx`, `MieBustePaga` con `soloBuste`) mostra una pagina sola: è cortesia, il blocco è del backend.
+- Limite noto: «Vedi come» una persona dimessa non applica il blocco.
 
 ## 5.2 Buste Paga — v2.1 FATTA (LUL) + G.3 Fase E (ELAB/F24)
 
@@ -377,6 +394,8 @@ UI: sezione documenti nella scheda del dipendente in Anagrafica.
 | C-D-320 | «Ore del mese»: griglia dipendenti × giorni con ore nette, totali di giorni/ore/domeniche e festivi/assenze; fissi e a chiamata separati | `turni_ore_mese_router.py` `GET /turni/ore-mese/` · `OreDelMese.jsx` | admin | 🆕 2026-12-04 |
 | C-D-321 | Correggere una cella (orari, turno non fatto, turno in più, assenza, nota): bozza finché il mese non è ufficiale, poi subito sul turno vero; «Torna al programmato» | `PUT` / `DELETE /turni/ore-mese/cella` · `turni_ore_mese_service.py` | admin | 🆕 2026-12-04 |
 | C-D-322 | Export PDF ed Excel delle ore per lo studio paghe; l'export rende il mese ufficiale e porta le correzioni sui turni veri | `POST /turni/ore-mese/esporta` · `turni_ore_mese_export.py` | admin | 🆕 2026-12-04 |
+| C-D-323 | Accesso dei dimessi: l'utente di un dipendente disattivato vede solo le sue buste paga per N mesi dalla data di dimissione, poi non entra; chi è disattivato senza data non entra (§5.1) | `app/services/accesso_dimessi.py` · `auth_service.get_current_user` · `App.jsx` · `MieBustePaga.jsx` | dipendente dimesso | 🆕 2026-12-11 |
+| C-D-324 | «Dimesso il» in Anagrafica (compare da non attivo; scritta da sola alla disattivazione) e mesi di accesso in Impostazioni › Dimessi | `dipendenti.py` `PUT`/`DELETE /dipendenti/{id}` · `DipendentiAnagrafica.jsx` · `DipendentiImpostazioni.jsx` | admin | 🆕 2026-12-11 |
 
 ---
 

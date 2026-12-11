@@ -15,6 +15,7 @@ const SECTIONS = [
   { key: "reparti",          label: "Reparti",           icon: "🏢", desc: "SALA, CUCINA, ... orari standard, pause staff, colore e icona", ready: true  },
   { key: "stipendi",         label: "Stipendi",          icon: "💶", desc: "Default giorno scadenza buste paga (è il giorno del mese successivo all'incasso)", ready: true  },
   { key: "pin",              label: "Blocco PIN",        icon: "🔒", desc: "Dopo quanti minuti senza toccare lo schermo la sezione Dipendenti richiede di nuovo il PIN", ready: true  },
+  { key: "dimessi",          label: "Dimessi",           icon: "🚪", desc: "Per quanti mesi dopo la dimissione l'utente vede ancora le sue buste paga", ready: true  },
   { key: "stato_import",     label: "Stato import paghe", icon: "📊", desc: "Quali mesi hanno LUL/ELAB/F24 importati (G.3 Fase E)",         ready: true  },
   { key: "intermittenti",    label: "Intermittenti",     icon: "📨", desc: "Comunicazione chiamate: CF datore, email, destinatario, canale SMTP", ready: true  },
   { key: "soglie_ccnl",      label: "Soglie CCNL",       icon: "⚡", desc: "Personalizza soglie 40h/48h per semaforo ore",                   ready: false },
@@ -88,6 +89,7 @@ export default function DipendentiImpostazioni() {
               {section === "reparti" && <GestioneReparti embedded />}
               {section === "stipendi" && <StipendiSection />}
               {section === "pin" && <PinSezioneSection />}
+              {section === "dimessi" && <DimessiSection />}
               {section === "stato_import" && <StatoImportSection />}
               {section === "intermittenti" && <IntermittentiSection />}
               {section === "soglie_ccnl" && <PlaceholderSection s={currentSection} />}
@@ -120,6 +122,98 @@ function PlaceholderSection({ s }) {
 // Vale come default; l'anagrafica del singolo dipendente può sovrascriverlo
 // con un proprio `giorno_paga`.
 // ──────────────────────────────────────────────────────────────────────
+function DimessiSection() {
+  // mig 267 — dipendenti_settings.dimessi_mesi_buste_paga, letto da app/services/accesso_dimessi.py
+  const KEY = "dimessi_mesi_buste_paga";
+  const [mesi, setMesi] = useState("");
+  const [originale, setOriginale] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  const [okMsg, setOkMsg] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await apiFetch(`${API_BASE}/dipendenti/settings/`);
+        const data = await res.json();
+        if (cancelled) return;
+        const val = data[KEY] ?? "6";
+        setMesi(val);
+        setOriginale(val);
+      } catch (e) {
+        if (!cancelled) setError("Errore caricamento settings: " + e.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const dirty = originale != null && mesi !== originale;
+  const n = parseInt(mesi, 10);
+  const isValid = !Number.isNaN(n) && n >= 0 && n <= 120;
+
+  const save = async () => {
+    if (!isValid) { setError("Un numero di mesi tra 0 e 120"); return; }
+    setSaving(true); setError(null); setOkMsg(null);
+    try {
+      const res = await apiFetch(`${API_BASE}/dipendenti/settings/${KEY}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ value: String(n) }),
+      });
+      const d = await res.json();
+      if (!res.ok || d.ok === false) throw new Error(d.detail || d.error || "Errore");
+      setOriginale(String(n)); setMesi(String(n));
+      setOkMsg("Salvato. Vale subito, anche per chi è già dimesso.");
+      setTimeout(() => setOkMsg(null), 4000);
+    } catch (e) {
+      setError("Errore salvataggio: " + (e.message || e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="p-8 text-sm text-neutral-500">Caricamento…</div>;
+
+  return (
+    <div className="p-6 md:p-8 max-w-2xl">
+      <h2 className="text-lg font-bold text-neutral-900 flex items-center gap-2 mb-1">
+        <span>🚪</span> Accesso dei dimessi
+      </h2>
+      <p className="text-sm text-neutral-500 mb-6">
+        Quando un dipendente viene disattivato, il suo utente resta aperto <strong>solo per leggere
+        e scaricare le sue buste paga</strong>, per i mesi qui sotto a partire dalla data «Dimesso il»
+        dell'anagrafica. Tutto il resto è bloccato. Finiti i mesi non entra più; l'utente non viene
+        cancellato. Chi è disattivato senza data di dimissione non entra.
+        Admin e superadmin non sono mai toccati.
+      </p>
+      <div className="bg-neutral-50 border border-neutral-200 rounded-lg p-5">
+        <label className="block text-xs font-semibold text-neutral-600 uppercase tracking-wide mb-2">
+          Mesi di accesso alle buste paga
+        </label>
+        <div className="flex items-center gap-3">
+          <input type="number" min={0} max={120} step={1} value={mesi}
+            onChange={(e) => setMesi(e.target.value)}
+            className="w-24 px-3 py-2 border border-neutral-300 rounded-lg text-center text-lg font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-brand-blue/40" />
+          <span className="text-sm text-neutral-500">mesi</span>
+        </div>
+        <p className="text-[11px] text-neutral-400 mt-2">0 = l'accesso si chiude il giorno dopo la dimissione</p>
+        <div className="mt-4 flex items-center gap-3">
+          <Btn variant="primary" size="md" onClick={save} disabled={!dirty || !isValid || saving} loading={saving}>Salva</Btn>
+          {dirty && (
+            <Btn variant="secondary" size="md" onClick={() => { setMesi(originale); setError(null); }} disabled={saving}>Annulla</Btn>
+          )}
+          {okMsg && <span className="text-xs text-emerald-700">{okMsg}</span>}
+          {error && <span className="text-xs text-red-700">{error}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PinSezioneSection() {
   // mig 199 — dipendenti_settings.pin_sezione_minuti, letto da components/SezionePinGate.jsx
   const KEY = "pin_sezione_minuti";

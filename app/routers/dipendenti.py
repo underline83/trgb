@@ -232,6 +232,10 @@ class DipendenteBase(BaseModel):
     codice_comunicazione: Optional[str] = None   # codice UNILAV del rapporto
     # Reparti IN PIÙ rispetto a `reparto_id` (mig 162). None = non toccare.
     reparti_extra: Optional[List[int]] = None
+    # Dimissione (mig 267, 2026-12-11): da questa data l'utente collegato vede solo le
+    # proprie buste paga per N mesi (app/services/accesso_dimessi.py). Vale solo se
+    # attivo = False; None = non toccare (v. _data_dimissione_da_salvare).
+    data_dimissione: Optional[str] = None
 
 
 def _paese_da_salvare(payload, existing):
@@ -242,6 +246,25 @@ def _paese_da_salvare(payload, existing):
     if "indirizzo_paese" not in inviati:
         return existing["indirizzo_paese"]
     return payload.indirizzo_paese.strip() if payload.indirizzo_paese else None
+
+
+def _data_dimissione_da_salvare(payload, era_attivo: bool, salvata: Optional[str]) -> Optional[str]:
+    """Data di dimissione da scrivere (mig 267, regola in accesso_dimessi.py).
+
+    - resta/torna attivo            → NULL (riassunto: l'utente torna com'era)
+    - il client manda una data      → quella (anche per chi era già disattivato:
+                                      è il modo di riaprirgli le buste paga)
+    - passa da attivo a non attivo  → oggi
+    - era già non attivo, nessuna data inviata → resta com'è (NULL = «spento»:
+      la regola dell'11/12/2026 non è retroattiva)
+    """
+    if payload.attivo:
+        return None
+    if payload.data_dimissione and payload.data_dimissione.strip():
+        return _validate_date_str(payload.data_dimissione.strip())
+    if era_attivo:
+        return date.today().isoformat()
+    return salvata
 
 
 # ── Reparti aggiuntivi (mig 162) ────────────────────────────────────────────
@@ -441,7 +464,7 @@ def list_dipendenti(
                    indirizzo_via, indirizzo_cap, indirizzo_citta,
                    indirizzo_provincia, indirizzo_paese,
                    iban, nickname,
-                   note, attivo,
+                   note, attivo, data_dimissione,
                    reparto_id, colore, a_chiamata,
                    COALESCE(is_amministratore, 0) AS is_amministratore,
                    codice_fiscale,
@@ -460,7 +483,7 @@ def list_dipendenti(
                    indirizzo_via, indirizzo_cap, indirizzo_citta,
                    indirizzo_provincia, indirizzo_paese,
                    iban, nickname,
-                   note, attivo,
+                   note, attivo, data_dimissione,
                    reparto_id, colore, a_chiamata,
                    COALESCE(is_amministratore, 0) AS is_amministratore,
                    codice_fiscale,
@@ -571,7 +594,7 @@ def create_dipendente(
                    indirizzo_via, indirizzo_cap, indirizzo_citta,
                    indirizzo_provincia, indirizzo_paese,
                    iban, nickname,
-                   note, attivo,
+                   note, attivo, data_dimissione,
                    reparto_id, colore, a_chiamata,
                    COALESCE(is_amministratore, 0) AS is_amministratore,
                    codice_fiscale,
@@ -605,7 +628,10 @@ def update_dipendente(
     conn = get_dipendenti_conn()
     cur = conn.cursor()
 
-    cur.execute("SELECT id, codice, indirizzo_paese FROM dipendenti WHERE id = ?;", (dipendente_id,))
+    cur.execute(
+        "SELECT id, codice, indirizzo_paese, attivo, data_dimissione FROM dipendenti WHERE id = ?;",
+        (dipendente_id,),
+    )
     existing = cur.fetchone()
     if not existing:
         conn.close()
@@ -635,6 +661,7 @@ def update_dipendente(
                 nickname = ?,
                 note = ?,
                 attivo = ?,
+                data_dimissione = ?,
                 reparto_id = ?,
                 colore = ?,
                 a_chiamata = ?,
@@ -660,6 +687,7 @@ def update_dipendente(
                 payload.nickname.strip() if payload.nickname else None,
                 payload.note.strip() if payload.note else None,
                 1 if payload.attivo else 0,
+                _data_dimissione_da_salvare(payload, bool(existing["attivo"]), existing["data_dimissione"]),
                 payload.reparto_id,
                 # Inattivo = colore liberato (come nel DELETE), cosi' si puo' riassegnare.
                 (payload.colore.strip() if payload.colore else None) if payload.attivo else None,
@@ -689,7 +717,7 @@ def update_dipendente(
                    indirizzo_via, indirizzo_cap, indirizzo_citta,
                    indirizzo_provincia, indirizzo_paese,
                    iban, nickname,
-                   note, attivo,
+                   note, attivo, data_dimissione,
                    reparto_id, colore, a_chiamata,
                    COALESCE(is_amministratore, 0) AS is_amministratore,
                    codice_fiscale,
@@ -720,6 +748,7 @@ def soft_delete_dipendente(
 ):
     """
     Soft delete: imposta attivo = 0, non cancella i turni storici.
+    Scrive la data di dimissione (oggi) se il dipendente era attivo (mig 267).
 
     Sessione 40 — libera anche il colore:
     quando un dipendente e' disattivato, il suo colore torna a NULL (grigio di default
@@ -735,8 +764,16 @@ def soft_delete_dipendente(
         conn.close()
         raise HTTPException(status_code=404, detail="Dipendente non trovato.")
 
+    # Dimissione (mig 267): chi viene disattivato ORA prende la data di oggi (da lì
+    # partono i mesi di sola lettura delle buste paga). Chi era già spento resta com'è.
     cur.execute(
-        "UPDATE dipendenti SET attivo = 0, colore = NULL WHERE id = ?;",
+        """
+        UPDATE dipendenti
+           SET data_dimissione = CASE WHEN attivo = 1 THEN date('now','localtime')
+                                      ELSE data_dimissione END,
+               attivo = 0, colore = NULL
+         WHERE id = ?;
+        """,
         (dipendente_id,),
     )
     conn.commit()

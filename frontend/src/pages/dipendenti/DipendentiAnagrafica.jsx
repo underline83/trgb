@@ -1,5 +1,5 @@
 // FILE: frontend/src/pages/dipendenti/DipendentiAnagrafica.jsx
-// @version: v2.10 — ruolo «Cucina - Lavapiatti»; un ruolo salvato fuori elenco non blocca più il salvataggio (2026-12-04); v2.9 — campo Paese dell'indirizzo letto, mostrato e salvato (prima si cancellava a ogni salvataggio, 2026-11-06)
+// @version: v2.11 — «Dimesso il» quando non è attivo (mig 267, 2026-12-11); v2.10 — ruolo «Cucina - Lavapiatti»; un ruolo salvato fuori elenco non blocca più il salvataggio (2026-12-04); v2.9 — campo Paese dell'indirizzo letto, mostrato e salvato (prima si cancellava a ogni salvataggio, 2026-11-06)
 // v2.8-mattoni — M.I primitives (Btn) su CTA header, form submit, upload docs
 //  - Codice opzionale (placeholder "Auto"): se vuoto, lo genera il backend (DIPNNN)
 //  - Nuovo campo Nickname: appare nelle stampe turno al posto del nome anagrafico
@@ -29,7 +29,7 @@ const EMPTY_FORM = {
   telefono: "", email: "", iban: "",
   indirizzo_via: "", indirizzo_cap: "", indirizzo_citta: "", indirizzo_provincia: "",
   indirizzo_paese: "",
-  note: "", attivo: true,
+  note: "", attivo: true, data_dimissione: "",
   reparto_id: null, colore: "", a_chiamata: false, reparti_extra: [],
   // Intermittenti (2026-07-30): il CF serve alla comunicazione UNI, il flag
   // `intermittente` è il contratto ex art. 15 (≠ a_chiamata = extra del turismo).
@@ -152,7 +152,7 @@ export default function DipendentiAnagrafica() {
       indirizzo_cap: d.indirizzo_cap || "", indirizzo_citta: d.indirizzo_citta || "",
       indirizzo_provincia: d.indirizzo_provincia || "",
       indirizzo_paese: d.indirizzo_paese || "",
-      note: d.note || "", attivo: d.attivo ?? true,
+      note: d.note || "", attivo: d.attivo ?? true, data_dimissione: d.data_dimissione || "",
       reparto_id: d.reparto_id ?? null, colore: d.colore || "",
       reparti_extra: Array.isArray(d.reparti_extra) ? d.reparti_extra : [],
       a_chiamata: !!d.a_chiamata,
@@ -194,6 +194,8 @@ export default function DipendentiAnagrafica() {
       indirizzo_provincia: form.indirizzo_provincia || null,
       indirizzo_paese: form.indirizzo_paese || null,
       note: form.note || null, attivo: !!form.attivo,
+      // mig 267: vale solo da non attivo; vuota = decide il backend (oggi se lo si disattiva ora)
+      data_dimissione: form.attivo ? null : (form.data_dimissione || null),
       reparto_id: form.reparto_id || null,
       reparti_extra: (form.reparti_extra || []).filter(id => id !== form.reparto_id),
       colore: form.colore || null,
@@ -215,6 +217,7 @@ export default function DipendentiAnagrafica() {
       );
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "Errore");
       const saved = await res.json();
+      setForm(f => ({ ...f, data_dimissione: saved.data_dimissione || "" }));
       if (isEdit) setDipendenti(p => p.map(d => d.id === saved.id ? saved : d));
       else {
         setDipendenti(p => [...p, saved]);
@@ -268,8 +271,12 @@ export default function DipendentiAnagrafica() {
     if (!confirm("Disattivare questo dipendente?")) return;
     try {
       await apiFetch(`${API_BASE}/dipendenti/${id}`, { method: "DELETE" });
-      setDipendenti(p => p.map(d => d.id === id ? { ...d, attivo: false, colore: null } : d));
-      if (form.id === id) setForm(p => ({ ...p, attivo: false, colore: "" }));
+      // mig 267: chi era attivo prende la data di dimissione di oggi (lo fa il backend)
+      const n = new Date();
+      const oggi = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+      const dataDim = (d) => (d.attivo ? oggi : (d.data_dimissione || ""));
+      setDipendenti(p => p.map(d => d.id === id ? { ...d, attivo: false, colore: null, data_dimissione: dataDim(d) } : d));
+      if (form.id === id) setForm(p => ({ ...p, attivo: false, colore: "", data_dimissione: dataDim(p) }));
     } catch (e) { setError(e.message); }
   };
 
@@ -684,6 +691,24 @@ export default function DipendentiAnagrafica() {
                       </label>
                     </div>
                   </div>
+
+                  {/* Dimissione (mig 267): compare solo da non attivo. Da questa data
+                      l'utente collegato vede solo le sue buste paga, poi non entra più. */}
+                  {!form.attivo && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <label htmlFor="data_dimissione" className="text-xs font-medium text-amber-900">Dimesso il</label>
+                        <input id="data_dimissione" type="date" value={form.data_dimissione || ""}
+                          onChange={e => handleChange("data_dimissione", e.target.value)}
+                          className="px-3 py-2 border border-amber-300 rounded-lg text-sm bg-white min-h-[44px]" />
+                      </div>
+                      <p className="text-[11px] text-amber-800 mt-1.5">
+                        {form.data_dimissione
+                          ? "Da questa data il suo utente vede solo le sue buste paga, per i mesi scelti in Impostazioni › Dimessi. Poi non entra più."
+                          : "Senza data: se lo stai disattivando adesso vale la data di oggi; se era già disattivato, il suo utente non entra. Scrivi una data per riaprirgli le buste paga."}
+                      </p>
+                    </div>
+                  )}
 
                   {/* ── Utente app collegato (admin only) ──
                       Abilita la vista self-service /miei-turni per l'utente selezionato.

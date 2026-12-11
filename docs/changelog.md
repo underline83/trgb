@@ -3,6 +3,54 @@
 
 ---
 
+## 2026-12-11 — Dipendenti 2.50 / sistema 6.32 (mig 267): accesso dei dimessi `[core]`
+Marco: «Una volta dimesso un utente resta attivo per 6 mesi per la lettura delle buste paga; tutto il resto viene bloccato». E: «Non mi serve sia retroattiva, parte da oggi. Chi è disattivato ad oggi è spento». Prima il controllo d'accesso non guardava il dipendente collegato all'utente: un dimesso teneva il suo ruolo intero finché l'utente non veniva tolto a mano.
+
+### La regola
+- Dipendente attivo → come sempre. Disattivato con data «Dimesso il» → per N mesi dalla data l'utente entra ma può solo leggere e scaricare le SUE buste paga; passati i mesi non entra. Disattivato senza data (tutti quelli di prima dell'11/12) → non entra.
+- N = `dimessi_mesi_buste_paga` in `dipendenti_settings` (6), da Dipendenti › Impostazioni › Dimessi. Non nel codice.
+- Admin e superadmin non sono mai toccati; un utente non collegato a un dipendente nemmeno. L'utente non si cancella: dipendente riattivato = accesso di prima.
+
+### Aggiunto
+- `app/services/accesso_dimessi.py` 1.0 (platform, legge `dipendenti.sqlite3` in sola lettura): `stato_utente`, `stato_dipendente` (pieno / solo_buste / spento + data di fine), `percorso_permesso`.
+- Mig 267: `dipendenti.data_dimissione`, setting `dimessi_mesi_buste_paga` = 6. Non scrive date sui dipendenti esistenti.
+- Impostazioni › «Dimessi» (mesi). Anagrafica: campo «Dimesso il» quando il dipendente non è attivo.
+- `tests/test_accesso_dimessi.py`: 15 prove.
+
+### Cambiato
+- `auth_service.get_current_user`: punto unico del blocco. «spento» → 401; «solo_buste» → 403 su tutto tranne `GET /dipendenti/mie-buste-paga/` (+ `/{id}/pdf`), `POST /auth/refresh`, `POST /auth/verifica-pin`, `PUT /auth/users/<sé>/password`. Riceve la `Request` da FastAPI; chi la chiama a mano col solo token (vini, prenotazioni pubbliche) non fa passare un «solo_buste». Il current_user porta `accesso` e `accesso_fino`.
+- Login: «spento» → 403 col motivo (il form lo mostra al posto di «PIN errato») e niente tile; login e refresh rispondono `accesso` / `accesso_fino`.
+- `dipendenti.py`: DELETE e PUT scrivono la data di dimissione (oggi se il dipendente passa da attivo a non attivo, quella inviata se c'è, NULL se torna attivo); le letture la restituiscono.
+- Frontend: con `accesso = solo_buste` App mostra una pagina sola, «Le mie buste paga» (`MieBustePaga` 1.2, senza menu né Home, con «accesso fino al…» ed «Esci»). Se l'accesso cambia a sessione aperta, il refresh ricarica.
+
+### Verificato / NON verificato
+- 15 prove verdi: la regola su un DB finto, e con FastAPI vero login, token vecchio di uno spento, percorsi permessi e negati, chiamata senza Request.
+- NON provato: il backend intero avviato, il browser, la migrazione sul DB vero. «Vedi come» una persona dimessa non applica il blocco (si vede col suo ruolo intero).
+
+---
+
+## 2026-12-11 — Connettore 1.31: accessi esterni e registro, primo pezzo `[core]`
+Marco: «come possiamo aprirlo all'esterno con sicurezza, tracciamento di quello che viene fatto». Il connettore accettava solo Claude e Q; ora un altro servizio può entrare con un ACCESSO ESTERNO: nome, livello (oggi solo sola lettura), aree, indirizzi di ritorno, scadenza, revoca. Ogni chiamata a uno strumento, di chiunque, resta in un registro. Dettagli in `docs/connettore_accessi_esterni.md`.
+
+### Aggiunto
+- `app/connettore/accessi.py` 1.0: accessi (crea, modifica, revoca, rilettura a ogni chiamata), `permesso(accesso, area, sola_lettura)`, registro (`registra`, `registro`, `riepilogo`).
+- `connettore_db.py` 1.2: `connettore_accessi`, `connettore_registro`; colonna `accesso_id` su `connettore_oauth_codici` e `connettore_oauth_token` (schema al boot, nessuna migrazione numerata).
+- `server.py` 1.31: strumenti `accessi_esterni_elenco`, `accesso_esterno_crea`, `accesso_esterno_modifica`, `accesso_esterno_revoca`, `connettore_registro` (solo superadmin, mai da un accesso esterno); classe `Vetrina` (elenco degli strumenti filtrato per accesso).
+- `scripts/connettore.py`: `--accessi`, `--aree`, `--nuovo-accesso`, `--revoca-accesso`, `--registro`.
+- `tests/test_connettore_accessi.py`: 22 prove.
+
+### Cambiato
+- `oauth.py` 1.3: un indirizzo di ritorno è ammesso se è di Claude, di localhost o di un accesso esterno attivo; la pagina del PIN dice che cosa si autorizza (nome, livello, aree); codici e token nascono legati all'accesso; accesso revocato o scaduto → token e rinnovo non aprono più niente.
+- `server.py`: ogni strumento è registrato con la sua area; davanti a ogni chiamata il controllo di area e livello per gli accessi esterni, dietro la riga nel registro. Un accesso esterno non arriva mai a `accesso_browser` né agli strumenti degli accessi.
+- `VERSION` e sistema 6.31.
+
+### Verificato / NON verificato
+- 22 prove verdi con `mcp` 2.3.0 e FastAPI: accessi, controllo, OAuth, e il giro vero su HTTP (registrazione, pagina, PIN, codice, token, elenco filtrato, chiamate negate nel registro, revoca). Claude si autorizza e chiama come prima.
+- NON provato: il backend intero avviato con queste modifiche, il connettore di claude.ai e Q dal vivo, un servizio esterno vero.
+
+### Resta
+- Livelli di scrittura e coda di approvazione in TRGB (decisione di Marco), pagina in Impostazioni (prima le schermate), notifica quando un esterno viene autorizzato o fermato, tenuta del registro.
+
 ## 2026-12-11 — Clienti 3.61: Comunicazioni col cliente, primo passo `[core]`
 Nella scheda di ogni cliente la linguetta «Comunicazioni»: lo storico in ordine di data di mail, WhatsApp, prenotazioni, preventivi e recensioni. Idea di Marco dell'8/12 (Q #496), cinque decisioni sue prima del codice (abbinamento coi recapiti collegati; entra tutto, coi tag; un registro; scheda + Posta/WhatsApp; tre letture). **Da pushare.** Doc: `modulo_clienti_crm.md` §20.
 

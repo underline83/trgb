@@ -10,10 +10,11 @@ Per cambiare password tramite CLI: python scripts/gen_passwords.py
 import json
 import secrets
 from datetime import timedelta
-from fastapi import HTTPException, status, Depends
+from fastapi import HTTPException, Request, status, Depends
 from fastapi.security import OAuth2PasswordBearer
 
 from app.core import security
+from app.services import accesso_dimessi
 from app.utils.locale_data import locale_data_path
 
 # ---------------------------------------------------------------------------
@@ -189,6 +190,12 @@ def authenticate_user(username: str, password: str):
 
     _register_login_success(username)
 
+    # Dimessi (2026-12-11, mig 267): PIN giusto, ma il dipendente collegato non è più
+    # attivo. «spento» non entra; «solo_buste» entra e il frontend lo porta alle sue buste.
+    accesso = accesso_dimessi.stato_utente(user["role"], user.get("dipendente_id"))
+    if accesso["stato"] == accesso_dimessi.SPENTO:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=accesso_dimessi.MSG_SPENTO)
+
     # Memorizza la lunghezza del PIN se non la conosciamo ancora (utenti creati
     # prima del 2026-10-19) o se e' cambiata: il tastierino la usa al prossimo login.
     if user.get("pin_len") != len(password):
@@ -206,6 +213,8 @@ def authenticate_user(username: str, password: str):
         "token_type": "bearer",
         "role": user["role"],
         "display_name": user.get("display_name", username.capitalize()),
+        "accesso": accesso["stato"],
+        "accesso_fino": accesso["fino"],
     }
 
 # ---------------------------------------------------------------------------
@@ -278,7 +287,10 @@ def token_q(fino: float | None = None) -> dict:
             "role": "superadmin", "display_name": Q_USERNAME}
 
 
-def get_current_user(token: str = Depends(oauth2_scheme)):
+def get_current_user(token: str = Depends(oauth2_scheme), request: Request = None):
+    # `request` lo passa FastAPI quando è una Depends; chi chiama la funzione a mano
+    # col solo token (vini, prenotazioni pubbliche) non lo passa: lì un «solo_buste»
+    # non ha un percorso da far valere e resta fuori.
     payload = decode_access_token(token)
 
     username: str = payload.get("sub")
@@ -302,10 +314,26 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
             detail="Utente non valido",
         )
 
+    dipendente_id = USERS[username].get("dipendente_id")
+
+    # Dimessi (2026-12-11, mig 267) — regola in app/services/accesso_dimessi.py.
+    # Si guarda il ruolo di users.json (non quello del token): è il punto unico in cui
+    # l'utente di un dipendente dimesso viene fermato, qualunque endpoint chiami.
+    accesso = accesso_dimessi.stato_utente(USERS[username].get("role") or role, dipendente_id)
+    if accesso["stato"] == accesso_dimessi.SPENTO:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=accesso_dimessi.MSG_SPENTO)
+    if accesso["stato"] == accesso_dimessi.SOLO_BUSTE:
+        if request is None or not accesso_dimessi.percorso_permesso(
+            request.method, request.url.path, username
+        ):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=accesso_dimessi.MSG_SOLO_BUSTE)
+
     return {
         "username": username,
         "role": role,
-        "dipendente_id": USERS[username].get("dipendente_id"),
+        "dipendente_id": dipendente_id,
+        "accesso": accesso["stato"],
+        "accesso_fino": accesso["fino"],
     }
 
 # ---------------------------------------------------------------------------
@@ -415,7 +443,9 @@ def change_password(username: str, new_password: str, current_password: str = No
 
 
 def list_tiles() -> list:
-    """Restituisce la lista utenti per le tile di login (senza hash)."""
+    """Restituisce la lista utenti per le tile di login (senza hash).
+    Chi è «spento» (dipendente dimesso, mesi delle buste paga finiti o mai partiti:
+    accesso_dimessi.py) non ha più la tile."""
     return [
         {
             "username": k,
@@ -424,6 +454,8 @@ def list_tiles() -> list:
             "pin_len": v.get("pin_len"),
         }
         for k, v in USERS.items()
+        if accesso_dimessi.stato_utente(v.get("role"), v.get("dipendente_id"))["stato"]
+        != accesso_dimessi.SPENTO
     ]
 
 

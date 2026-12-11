@@ -492,6 +492,11 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   dipendenti: {
+    // 2.50 (2026-12-11): Dimessi — quando un dipendente viene disattivato prende la data «Dimesso il» (oggi, correggibile
+    //   in Anagrafica) e il suo utente resta aperto SOLO per le sue buste paga, per i mesi di Impostazioni › Dimessi (6);
+    //   tutto il resto è 403 dal backend, poi non entra più e la tile del login sparisce. Non retroattivo: chi era già
+    //   disattivato senza data non entra. Admin e superadmin mai toccati. accesso_dimessi.py 1.0 (platform),
+    //   auth_service (login, get_current_user, tile), MieBustePaga 1.2, Anagrafica 2.11. Mig 267 (sistema 6.32).
     // 2.49 (2026-12-04): Anagrafica — la scheda di chi ha un ruolo scritto fuori elenco (Uddin: «lavapiatti») non si
     //   poteva salvare («Seleziona un elemento nell'elenco»): il ruolo salvato resta fra le scelte; aggiunto
     //   «Cucina - Lavapiatti». Reparto «Lavapiatti» creato da Impostazioni (dato, non codice). Nessuna migrazione.
@@ -551,7 +556,7 @@ const MODULE_VERSIONS = {
     // 2.43 (2026-11-05): calendario .ics — chi lavora in più reparti (Marco:
     //   cucina e sala) ha un abbonamento per reparto (?reparto=CUCINA/SALA), così
     //   sul telefono sono due calendari di due colori. Ferie/permessi nel principale.
-    version: "2.49",
+    version: "2.50",
     label: "Dipendenti",
     status: "stabile",
     color: "green",
@@ -1240,6 +1245,8 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.32 (2026-12-11): mig 267 — dipendenti.data_dimissione + dimessi_mesi_buste_paga: l'utente di un dipendente dimesso vede solo le sue buste paga per N mesi, poi non entra (accesso_dimessi.py, in get_current_user).
+    // 6.31 (2026-12-11): connettore 1.31 — accessi esterni (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata; tabelle connettore_accessi e connettore_registro al boot, nessuna migrazione.
     // 6.30 (2026-12-11): mig 266 — clienti_comunicazioni, clienti_comunicazioni_chi, clienti_recapiti (registro delle comunicazioni col cliente).
     // 6.28 (2026-12-04): mig 264 — turni_ore_mese + turni_ore_mese_correzioni («Ore del mese» per lo studio paghe) e festivi in dipendenti_settings.
     // 6.29 (2026-12-08): mig 265 — occasione «Gourmantico» sulle prenotazioni vecchie che l'avevano solo in nota.
@@ -1448,7 +1455,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.30",
+    version: "6.32",
     label: "Sistema",
     status: "stabile",
     color: "green",
