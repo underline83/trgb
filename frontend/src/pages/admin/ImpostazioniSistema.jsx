@@ -1,4 +1,5 @@
-// @version: v1.9 — tab Email: «Elimina» su tutte le caselle, con conferma che dice quante mail restano in archivio (2026-12-03)
+// @version: v1.10 — tab «🔌 Connettore» (accessi esterni e registro del connettore MCP), solo superadmin (2026-12-11)
+// v1.9 — tab Email: «Elimina» su tutte le caselle, con conferma che dice quante mail restano in archivio (2026-12-03)
 // v1.8 — tab Email: tre tipi di casella alla creazione (comune, personale, PEC), «Elimina» per le caselle mai lette (2026-12-02)
 // v1.7 — tab Email: caselle personali — «Di chi è» (utente) e «La legge anche Q» su ogni casella (2026-12-02)
 // v1.6 — tab Email: un riquadro solo «📥 Caselle lette dal gestionale» (trgb@ in testa + le altre), via il riquadro «Posta in arrivo» a parte (2026-11-19)
@@ -11,6 +12,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { API_BASE, apiFetch } from "../../config/api";
 import { invalidateModulesCache } from "../../hooks/useModuleAccess";
 import NotificheImpostazioni from "./NotificheImpostazioni";
+import ConnettoreImpostazioni from "./ConnettoreImpostazioni";
 import TabHomeActions from "./TabHomeActions";
 import { Btn, StatusBadge, EmptyState } from "../../components/ui";
 
@@ -30,7 +32,7 @@ const ROLE_LABELS = {
   viewer:    { label: "Viewer",    icon: "👁" },
 };
 const ALL_ROLES = ["admin", "contabile", "chef", "sous_chef", "commis", "sommelier", "capo_sala", "sala", "viewer"];
-const VALID_TABS = ["utenti", "moduli", "notifiche", "email", "home-actions", "backup"];
+const VALID_TABS = ["utenti", "moduli", "notifiche", "email", "home-actions", "backup", "connettore"];
 
 // ---------------------------------------------------------------------------
 // COMPONENTE PRINCIPALE
@@ -78,6 +80,8 @@ export default function ImpostazioniSistema() {
             { key: "email",        label: "📧 Email" },
             { key: "home-actions", label: "🏠 Home per ruolo" },
             { key: "backup",       label: "💾 Backup" },
+            // il connettore MCP lo gestisce solo il superadmin (come il backend: /connettore/…)
+            ...(role === "superadmin" ? [{ key: "connettore", label: "🔌 Connettore" }] : []),
           ].map((t) => (
             <button key={t.key} onClick={() => setTab(t.key)}
               className={`px-5 py-2 rounded-lg text-sm font-medium transition
@@ -95,6 +99,7 @@ export default function ImpostazioniSistema() {
         {tab === "email" && <TabEmail />}
         {tab === "home-actions" && <TabHomeActions />}
         {tab === "backup" && <TabBackup />}
+        {tab === "connettore" && role === "superadmin" && <ConnettoreImpostazioni />}
       </div>
     </div>
   );

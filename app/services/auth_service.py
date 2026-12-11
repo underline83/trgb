@@ -287,6 +287,20 @@ def token_q(fino: float | None = None) -> dict:
             "role": "superadmin", "display_name": Q_USERNAME}
 
 
+def _accesso_o_fuori(role, dipendente_id, username: str, request) -> dict:
+    """Stato d'accesso (accesso_dimessi) di chi sta chiamando; alza se non può.
+    «spento» → 401; «solo_buste» fuori dai suoi percorsi → 403."""
+    accesso = accesso_dimessi.stato_utente(role, dipendente_id)
+    if accesso["stato"] == accesso_dimessi.SPENTO:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=accesso_dimessi.MSG_SPENTO)
+    if accesso["stato"] == accesso_dimessi.SOLO_BUSTE:
+        if request is None or not accesso_dimessi.percorso_permesso(
+            request.method, request.url.path, username
+        ):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=accesso_dimessi.MSG_SOLO_BUSTE)
+    return accesso
+
+
 def get_current_user(token: str = Depends(oauth2_scheme), request: Request = None):
     # `request` lo passa FastAPI quando è una Depends; chi chiama la funzione a mano
     # col solo token (vini, prenotazioni pubbliche) non lo passa: lì un «solo_buste»
@@ -300,7 +314,10 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
     # Tutta la logica sta in app/services/vedi_come.py.
     if payload.get("come"):
         from app.services.vedi_come import risolvi
-        return risolvi(payload)
+        u = risolvi(payload)
+        # Dimessi: «Vedi come» una persona dimessa mostra quello che vede lei (2026-12-11)
+        accesso = _accesso_o_fuori(u["role"], u["dipendente_id"], u.get("come_username") or "", request)
+        return {**u, "accesso": accesso["stato"], "accesso_fino": accesso["fino"]}
 
     if username == Q_USERNAME and payload.get("q") is True:
         if not _q_configurato():
@@ -319,14 +336,7 @@ def get_current_user(token: str = Depends(oauth2_scheme), request: Request = Non
     # Dimessi (2026-12-11, mig 267) — regola in app/services/accesso_dimessi.py.
     # Si guarda il ruolo di users.json (non quello del token): è il punto unico in cui
     # l'utente di un dipendente dimesso viene fermato, qualunque endpoint chiami.
-    accesso = accesso_dimessi.stato_utente(USERS[username].get("role") or role, dipendente_id)
-    if accesso["stato"] == accesso_dimessi.SPENTO:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=accesso_dimessi.MSG_SPENTO)
-    if accesso["stato"] == accesso_dimessi.SOLO_BUSTE:
-        if request is None or not accesso_dimessi.percorso_permesso(
-            request.method, request.url.path, username
-        ):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=accesso_dimessi.MSG_SOLO_BUSTE)
+    accesso = _accesso_o_fuori(USERS[username].get("role") or role, dipendente_id, username, request)
 
     return {
         "username": username,

@@ -248,9 +248,11 @@ Decisione di Marco dell'11/12/2026: dimesso un dipendente, il suo utente resta a
 - N = `dimessi_mesi_buste_paga` (Impostazioni › Dimessi). Cambiarlo vale subito anche per chi è già dimesso.
 - Admin e superadmin non sono mai toccati; un utente senza dipendente collegato nemmeno. L'utente non viene cancellato: se il dipendente torna attivo la data si azzera e l'accesso è quello di prima.
 - La logica sta in `app/services/accesso_dimessi.py` (platform) ed è applicata in un punto solo, `auth_service.get_current_user`, più il login. Il frontend (`App.jsx`, `MieBustePaga` con `soloBuste`) mostra una pagina sola: è cortesia, il blocco è del backend.
-- Limite noto: «Vedi come» una persona dimessa non applica il blocco.
+- «Vedi come» (superadmin) una persona dimessa mostra quello che vede lei: stessa pagina sola, stessi 403, con la striscia «Torna a me». Se la persona non entra più, «Vedi come» non parte e dice perché (dipendenti 2.51).
 
 ## 5.2 Buste Paga — v2.1 FATTA (LUL) + G.3 Fase E (ELAB/F24)
+
+> **Abbinamento cedolino → dipendente (2026-12-11):** `_match_dipendente` cerca prima fra gli attivi, poi fra i non attivi (CF, cognome+nome, fuzzy 0.85). L'ultimo cedolino di un dimesso arriva dopo la disattivazione e va sul suo record, non su un «nuovo dipendente»; l'anteprima lo segna «non attivo».
 
 **Flusso import LUL (2-step, com'era stato progettato):**
 1. Marco carica il PDF LUL del consulente → `POST /dipendenti/buste-paga/anteprima-pdf` (parser `app/utils/parse_lul.py`, pdfplumber): nessuna scrittura, ritorna `abbinati` (match anagrafica per CF → cognome+nome → fuzzy 0.85) e `nuovi` (proposta di creazione), con `conflitti` campo-per-campo (IBAN, CF, livello, qualifica, tipo rapporto)

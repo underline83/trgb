@@ -1,4 +1,5 @@
-# @version: v1.0 (2026-12-11) — accessi esterni (nome, livello, aree, indirizzi di ritorno, scadenza, revoca) e registro delle chiamate
+# @version: v1.1 (2026-12-11) — autorizzazioni() e revoca_autorizzazione() per il pannello «Connettore» delle Impostazioni
+# v1.0 (2026-12-11) — accessi esterni (nome, livello, aree, indirizzi di ritorno, scadenza, revoca) e registro delle chiamate
 # -*- coding: utf-8 -*-
 """
 accessi.py — gli ACCESSI ESTERNI del connettore MCP e il REGISTRO delle chiamate.
@@ -315,6 +316,58 @@ def revoca(accesso_id: int, da: str, motivo: Optional[str] = None) -> dict:
         c.close()
     print(f"🔌 Accesso esterno «{a['nome']}» revocato da {da} ({n} token chiusi)")
     return {**leggi(a["id"]), "token_chiusi": n}
+
+
+# ── le autorizzazioni: chi è collegato adesso ───────────────────────────────
+def autorizzazioni(tutte: bool = False) -> list[dict]:
+    """Le autorizzazioni OAuth («famiglie»: nascono con utente e PIN e passano di rinnovo in
+    rinnovo), dalla più recente: chi ha autorizzato, quale client, da quando, ultimo uso, se
+    è ancora aperta e, se è di un accesso esterno, quale. Di default solo le aperte."""
+    c = get_connettore_conn()
+    try:
+        righe = c.execute("""
+            SELECT t.famiglia, t.username, COALESCE(k.nome, t.client_id) AS client,
+                   MIN(t.creato_il) AS dal, MAX(t.usato_il) AS ultimo_uso, MAX(t.accesso_id) AS accesso_id,
+                   SUM(t.revocato_il IS NULL AND t.tipo = 'rinnovo' AND t.scade > ?) AS aperta
+            FROM connettore_oauth_token t
+            LEFT JOIN connettore_oauth_clienti k ON k.client_id = t.client_id
+            GROUP BY t.famiglia ORDER BY dal DESC""", (int(time.time()),)).fetchall()
+    finally:
+        c.close()
+    out = []
+    for r in righe:
+        d = dict(r)
+        d["aperta"] = bool(d["aperta"])
+        if tutte or d["aperta"]:
+            out.append(d)
+    return out
+
+
+def revoca_autorizzazione(famiglia: str, da: str) -> int:
+    """Chiude un'autorizzazione (accesso e rinnovo): chi la usava deve farsi autorizzare
+    di nuovo con utente e PIN. Torna quanti token ha chiuso."""
+    c = get_connettore_conn()
+    try:
+        if not c.execute("SELECT 1 FROM connettore_oauth_token WHERE famiglia = ?", (famiglia,)).fetchone():
+            raise AccessoNonTrovato("Questa autorizzazione non esiste.")
+        n = c.execute("""UPDATE connettore_oauth_token SET revocato_il = ?, motivo = ?
+                         WHERE famiglia = ? AND revocato_il IS NULL""",
+                      (adesso(), f"revocata dal pannello ({da})"[:80], famiglia)).rowcount
+        c.commit()
+    finally:
+        c.close()
+    print(f"🔌 Autorizzazione del connettore {famiglia} revocata da {da} ({n} token chiusi)")
+    return n
+
+
+def ultimo_uso(chi: str) -> Optional[str]:
+    """Quando `chi` (un utente, o «Q») ha chiamato l'ultima volta uno strumento, dal registro."""
+    c = get_connettore_conn()
+    try:
+        r = c.execute("SELECT MAX(quando) FROM connettore_registro WHERE chi = ?", (chi,)).fetchone()
+    finally:
+        c.close()
+    return r[0] if r else None
 
 
 # ── il registro ─────────────────────────────────────────────────────────────

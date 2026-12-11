@@ -334,6 +334,8 @@ export default function App() {
     return (
       <ToastProvider>
       <BrowserRouter>
+        {/* «Vedi come» una persona dimessa: la striscia con «Torna a me» resta */}
+        <VediComeStriscia />
         <ErrorBoundary>
         <Suspense fallback={<RouteFallback />}>
           <Routes>

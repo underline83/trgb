@@ -2060,6 +2060,18 @@ def _crea_dipendente_da_cedolino(conn, ced: dict) -> Optional[dict]:
 
 
 def _match_dipendente(conn, cedolino: dict) -> Optional[dict]:
+    """Abbina un cedolino a un dipendente: prima fra gli ATTIVI, poi fra i non attivi.
+
+    2026-12-11: fino a oggi guardava solo gli attivi. L'ultimo cedolino di chi è stato
+    appena dimesso (mese lavorato, TFR) arriva DOPO la disattivazione: l'import lo
+    proponeva come «nuovo dipendente» e avrebbe creato un doppione in anagrafica
+    (Lentini, novembre 2026). Gli attivi restano i preferiti: un ex con lo stesso
+    nome non ruba il cedolino a chi lavora. Il risultato porta `attivo`.
+    """
+    return _match_dipendente_fra(conn, cedolino, 1) or _match_dipendente_fra(conn, cedolino, 0)
+
+
+def _match_dipendente_fra(conn, cedolino: dict, attivo: int) -> Optional[dict]:
     """
     Cerca di abbinare un cedolino PDF a un dipendente in anagrafica.
     Strategia: prima per codice_fiscale, poi per cognome+nome esatto,
@@ -2069,8 +2081,8 @@ def _match_dipendente(conn, cedolino: dict) -> Optional[dict]:
     cf = cedolino.get("codice_fiscale")
     if cf:
         row = conn.execute(
-            "SELECT id, nome, cognome, codice_fiscale, giorno_paga FROM dipendenti WHERE codice_fiscale = ? AND attivo = 1",
-            [cf]
+            "SELECT id, nome, cognome, codice_fiscale, giorno_paga, attivo FROM dipendenti WHERE codice_fiscale = ? AND attivo = ?",
+            [cf, attivo]
         ).fetchone()
         if row:
             return dict(row)
@@ -2087,8 +2099,8 @@ def _match_dipendente(conn, cedolino: dict) -> Optional[dict]:
         cognome = parts[0]
         nome = " ".join(parts[1:])
         row = conn.execute(
-            "SELECT id, nome, cognome, codice_fiscale, giorno_paga FROM dipendenti WHERE UPPER(cognome) = ? AND UPPER(nome) LIKE ? AND attivo = 1",
-            [cognome.upper(), nome.upper() + "%"]
+            "SELECT id, nome, cognome, codice_fiscale, giorno_paga, attivo FROM dipendenti WHERE UPPER(cognome) = ? AND UPPER(nome) LIKE ? AND attivo = ?",
+            [cognome.upper(), nome.upper() + "%", attivo]
         ).fetchone()
         if row:
             return dict(row)
@@ -2098,8 +2110,8 @@ def _match_dipendente(conn, cedolino: dict) -> Optional[dict]:
             cognome2 = " ".join(parts[:2])
             nome2 = " ".join(parts[2:])
             row = conn.execute(
-                "SELECT id, nome, cognome, codice_fiscale, giorno_paga FROM dipendenti WHERE UPPER(cognome) = ? AND UPPER(nome) LIKE ? AND attivo = 1",
-                [cognome2.upper(), nome2.upper() + "%"]
+                "SELECT id, nome, cognome, codice_fiscale, giorno_paga, attivo FROM dipendenti WHERE UPPER(cognome) = ? AND UPPER(nome) LIKE ? AND attivo = ?",
+                [cognome2.upper(), nome2.upper() + "%", attivo]
             ).fetchone()
             if row:
                 return dict(row)
@@ -2113,7 +2125,7 @@ def _match_dipendente(conn, cedolino: dict) -> Optional[dict]:
     best = None
     best_ratio = 0.0
     for d in conn.execute(
-        "SELECT id, nome, cognome, codice_fiscale, giorno_paga FROM dipendenti WHERE attivo = 1"
+        "SELECT id, nome, cognome, codice_fiscale, giorno_paga, attivo FROM dipendenti WHERE attivo = ?", [attivo]
     ).fetchall():
         dip = dict(d)
         # Il PDF ha "COGNOME NOME", l'anagrafica "Nome Cognome"
@@ -2242,6 +2254,7 @@ async def anteprima_lul_pdf(
 
                 cedolino_preview["dipendente_id"] = dip["id"]
                 cedolino_preview["dipendente_label"] = f"{dip['cognome']} {dip['nome']}"
+                cedolino_preview["dipendente_attivo"] = bool(dip.get("attivo", 1))
                 cedolino_preview["azione"] = "aggiorna" if existing else "crea"
                 cedolino_preview["conflitti"] = conflitti
                 abbinati.append(cedolino_preview)

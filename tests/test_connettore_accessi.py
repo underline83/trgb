@@ -549,5 +549,79 @@ class TestDaFuori(unittest.TestCase):
         c.close()
 
 
+@unittest.skipUnless(CON_MCP, "mancano mcp o fastapi: si provano solo gli accessi")
+class TestPannello(unittest.TestCase):
+    """Le rotte del pannello «Connettore» (app/routers/connettore_router.py): solo superadmin."""
+
+    @classmethod
+    def setUpClass(cls):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.routers.connettore_router import router
+        from app.services.auth_service import get_current_user
+        cls.chi = {"username": "marco", "role": "superadmin"}
+        cls.app = FastAPI()
+        cls.app.include_router(router)
+        cls.app.dependency_overrides[get_current_user] = lambda: cls.chi
+        cls.http = TestClient(cls.app)
+
+    def setUp(self):
+        pulisci()
+        type(self).chi = {"username": "marco", "role": "superadmin"}
+
+    def test_solo_superadmin(self):
+        type(self).chi = {"username": "paolo", "role": "admin"}
+        for metodo, percorso in (("get", "/connettore/"), ("get", "/connettore/registro/"),
+                                 ("post", "/connettore/accessi/"), ("post", "/connettore/accessi/1/revoca"),
+                                 ("put", "/connettore/accessi/1"), ("post", "/connettore/autorizzazioni/x/revoca")):
+            r = getattr(self.http, metodo)(percorso, **({} if metodo == "get" else {"json": {}}))
+            self.assertEqual(r.status_code, 403, percorso)
+        self.assertEqual(accessi.elenco(tutti=True), [])
+
+    def test_giro_del_pannello(self):
+        vuoto = self.http.get("/connettore/").json()
+        self.assertEqual((vuoto["accessi"], vuoto["claude"]), ([], []))
+        self.assertIn("prenotazioni", vuoto["aree"])
+        self.assertIn("browser", vuoto["mai_agli_esterni"])
+        r = self.http.post("/connettore/accessi/", json={"nome": "Agente X", "ritorni": ["http://x.it/r"], "aree": ["prenotazioni"]})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("https", r.json()["detail"])
+        r = self.http.post("/connettore/accessi/", json={"nome": "Agente X", "ritorni": [RITORNO],
+                                                         "aree": ["prenotazioni"], "scade_il": FRA_UN_MESE})
+        self.assertEqual(r.status_code, 200)
+        a = r.json()
+        self.assertEqual((a["creato_da"], a["livello"], a["attivo"]), ("marco", "lettura", True))
+        r = self.http.put(f"/connettore/accessi/{a['id']}", json={"aree": ["prenotazioni", "pratiche"], "togli_scadenza": True})
+        self.assertEqual((r.json()["aree"], r.json()["scade_il"]), (["pratiche", "prenotazioni"], None))
+        self.assertEqual(self.http.put("/connettore/accessi/999", json={"note": "x"}).status_code, 404)
+        # due autorizzazioni: una di Claude, una dell'accesso
+        c = get_connettore_conn()
+        for i, acc in enumerate((None, a["id"])):
+            c.execute("""INSERT INTO connettore_oauth_token (hash, tipo, client_id, username, famiglia, scade, creato_il, accesso_id)
+                         VALUES (?,?,?,?,?,?,?,?)""", (f"p{i}", "rinnovo", "c", "marco", f"fam{i}", int(time.time()) + 999, f"2026-12-11T10:0{i}", acc))
+        c.commit(); c.close()
+        accessi.registra("prenotazioni_giorno", "prenotazioni", "marco", accessi.leggi(a["id"]), "ok", 5, {"data": "2026-12-11"})
+        accessi.registra("pratica_passo", "pratiche", "Q", None, "ok", 9, {"id": 1}, scrive=True)
+        q = self.http.get("/connettore/").json()
+        self.assertEqual([x["famiglia"] for x in q["claude"]], ["fam0"])
+        self.assertEqual(q["accessi"][0]["autorizzazioni_aperte"], 1)
+        self.assertIsNotNone(q["q"]["ultimo_uso"])
+        reg = self.http.get("/connettore/registro/", params={"accesso_id": a["id"]}).json()
+        self.assertEqual((reg["quante"], reg["chiamate"][0]["strumento"]), (1, "prenotazioni_giorno"))
+        self.assertEqual(self.http.get("/connettore/registro/", params={"solo_scritture": True}).json()["quante"], 1)
+        self.assertEqual(self.http.get("/connettore/registro/", params={"esito": "boh"}).status_code, 422)
+        self.assertEqual(self.http.post("/connettore/autorizzazioni/fam0/revoca").json(), {"token_chiusi": 1})
+        self.assertEqual(self.http.post("/connettore/autorizzazioni/nessuna/revoca").status_code, 404)
+        r = self.http.post(f"/connettore/accessi/{a['id']}/revoca", json={"motivo": "prova finita"})
+        self.assertEqual((r.json()["attivo"], r.json()["token_chiusi"], r.json()["revocato_da"]), (False, 1, "marco"))
+        dopo = self.http.get("/connettore/").json()
+        self.assertEqual((dopo["claude"], dopo["accessi"][0]["attivo"]), ([], False))
+
+    def test_il_lettore_generale_non_legge_il_pannello(self):
+        from app.connettore import server
+        percorsi = {r.path for r in server._rotte_get(self.app)}
+        self.assertFalse([p for p in percorsi if p.startswith("/connettore")])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

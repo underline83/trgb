@@ -1,6 +1,6 @@
 # Accessi esterni e registro del connettore MCP
 
-> **Tipo:** 📄 pagina wiki · **Stato:** primo pezzo scritto l'11/12/2026 (sola lettura, senza pagine) — da pushare e da provare con un servizio vero · **Ultima verifica:** 2026-12-11
+> **Tipo:** 📄 pagina wiki · **Stato:** primo pezzo scritto l'11/12/2026 (sola lettura, con il pannello in Impostazioni) — da pushare, pannello da provare a schermo, e da provare con un servizio vero · **Ultima verifica:** 2026-12-11
 > **Vedi anche:** [connettore_mcp.md](connettore_mcp.md) (il connettore, l'OAuth, gli strumenti), [architettura_mattoni.md](architettura_mattoni.md) (M.G permessi, M.K connettore)
 
 **Classificazione:** `[core]`, platform, mattone **M.K**.
@@ -33,6 +33,8 @@ Quello che **non cambia**: per autorizzare serve sempre un amministratore con ut
 | Vetrina | `server.py`, classe `Vetrina` | a un accesso esterno l'elenco degli strumenti (`tools/list`) mostra solo quelli che può chiamare. È cortesia: il no vero è nel controllo |
 | Strumenti | `server.py`, `_strumenti_accessi` | `accessi_esterni_elenco`, `accesso_esterno_crea`, `accesso_esterno_modifica`, `accesso_esterno_revoca`, `connettore_registro`. Solo superadmin (Marco o Q), mai da un accesso esterno |
 | Script | `scripts/connettore.py` | le stesse cose dal VPS: `--accessi`, `--aree`, `--nuovo-accesso`, `--revoca-accesso`, `--registro` |
+| Rotte del pannello | `app/routers/connettore_router.py` 1.0 | `/connettore/` (chi è collegato), `/connettore/accessi/` (nuovo, modifica, revoca), `/connettore/autorizzazioni/{famiglia}/revoca`, `/connettore/registro/`. Solo superadmin. Il lettore generale (`trgb_leggi`) non le legge: `/connettore` è fra i percorsi esclusi |
+| Pannello | `frontend/src/pages/admin/ConnettoreImpostazioni.jsx` 1.0, linguetta «🔌 Connettore» di `ImpostazioniSistema.jsx` 1.10 | Marco, 11/12/2026: «Dentro TRGB, è il suo connettore» (non in Q). Chi è collegato (Claude per autorizzazione, Q, accessi esterni con livello, aree, scadenza), «+ Nuovo accesso», Modifica, Revoca, «Cosa ha fatto», registro con periodo e filtri. La vede solo il superadmin |
 
 **Chi è chi.** Il token di un accesso esterno porta l'utente che ha autorizzato (per i ruoli, come sempre) e l'id dell'accesso (per livello e aree). Se domani un accesso scriverà, firmerà `<nome accesso> (<utente>)`.
 
@@ -78,7 +80,7 @@ Si legge con `connettore_registro` (filtri: giorni, accesso, solo esterni, utent
 ## 5. Come si collega un servizio
 
 1. Il servizio dice qual è il suo **indirizzo di ritorno OAuth** (https, esatto).
-2. Marco decide nome, aree, eventuale scadenza. In chat con Claude o Q: «crea un accesso esterno per …» (`accesso_esterno_crea`, dopo il suo sì). Oppure sul VPS: `python3 scripts/connettore.py --nuovo-accesso "Nome" --ritorno https://… --aree prenotazioni,pratiche`.
+2. Marco decide nome, aree, eventuale scadenza. Da Impostazioni › 🔌 Connettore › «+ Nuovo accesso». Oppure in chat con Claude o Q: «crea un accesso esterno per …» (`accesso_esterno_crea`, dopo il suo sì). Oppure sul VPS: `python3 scripts/connettore.py --nuovo-accesso "Nome" --ritorno https://… --aree prenotazioni,pratiche`.
 3. Il servizio si collega a `https://<dominio del backend>/mcp` come farebbe Claude: si registra da solo, apre la pagina di TRGB.
 4. Sulla pagina Marco legge «**Nome** si collega come accesso esterno **Nome**: **sola lettura**, aree …» ed entra con utente e PIN.
 5. Da lì il servizio vede solo i suoi strumenti. Per chiuderlo: `accesso_esterno_revoca` o `--revoca-accesso <id>`.
@@ -101,21 +103,21 @@ Un accesso creato e mai autorizzato non apre niente. Un accesso revocato non si 
 
 ## 7. Prove (2026-12-11)
 
-`tests/test_connettore_accessi.py`, 22 prove verdi, in un ambiente con `mcp` 2.3.0 e FastAPI, su un `connettore.sqlite3` vuoto:
+`tests/test_connettore_accessi.py`, 25 prove verdi, in un ambiente con `mcp` 2.3.0 e FastAPI, su un `connettore.sqlite3` vuoto:
 
 - accessi: dati sbagliati rifiutati (http, asterischi, frammento, indirizzi di Claude, aree riservate o inventate, scadenza passata, livello non previsto), nome e ritorno che non si ripetono, scadenza, modifica, revoca che chiude solo i token di quell'accesso;
 - controllo: Claude e Q passano come prima; un esterno legge nell'area concessa, viene fermato su scrittura, area non data, strumento senza area, accesso revocato; il cambio di aree vale dalla chiamata dopo;
 - ogni strumento vero ha un'area; a un esterno con **tutte** le aree arrivano solo letture e mai gli strumenti riservati;
 - OAuth: registrazione rifiutata senza accesso e accettata con; token legato all'accesso che resta legato dopo il rinnovo; accesso revocato o scaduto → il token e il rinnovo non aprono più niente;
 - **giro vero su HTTP** (client MCP dell'SDK contro `/mcp`): con un token di Claude tutti gli strumenti (68 nella prova, dove manca il lettore generale che vuole il gestionale intero), con quello di un esterno su pratiche e prenotazioni 5; tre chiamate vietate tornano «negato» e sono nel registro; registrazione → pagina → PIN sbagliato → PIN giusto → codice → token; dopo la revoca il client registrato non riesce più a farsi autorizzare; Claude si autorizza come prima, con la stessa pagina di prima;
-- nella stessa sessione MCP, cambiando token a metà, vale il token di **quella** richiesta (provato a mano).
+- nella stessa sessione MCP, cambiando token a metà, vale il token di **quella** richiesta (provato a mano);
+- rotte del pannello: 403 a un admin che non è superadmin, giro completo (crea, cambia, autorizzazioni, registro coi filtri, revoche), e il lettore generale che non vede `/connettore`.
 
-**Non provato:** un servizio esterno vero; il backend intero avviato con queste modifiche (`main.py` non è cambiato); il connettore di claude.ai e Q dal vivo dopo il push; `tests/test_connettore_preventivi.py` (vuole la copia dei DB del locale).
+**Non provato:** il pannello a schermo (il JSX è solo letto da Babel, senza identificatori sospesi); un servizio esterno vero; il backend intero avviato con queste modifiche (`main.py` non è cambiato); il connettore di claude.ai e Q dal vivo dopo il push; `tests/test_connettore_preventivi.py` (vuole la copia dei DB del locale).
 
 ## 8. Resta da fare
 
 - **Privilegi di scrittura** (decisione di Marco): altri livelli oltre la lettura. La proposta dell'11/12: «lettura più bozze» e, per le azioni che non si annullano (mandare mail e WhatsApp, eliminare), una **coda in TRGB che approva Marco** dalla pagina, così il «sì di Marco» lo garantisce il server.
-- **Pagina in Impostazioni** per accessi e registro: prima le schermate da guardare, poi il codice. Oggi si usa da chat (Claude, Q) o da script.
 - **Notifica a Marco** quando un esterno viene autorizzato o prova una cosa vietata (campanello, tipo dedicato).
 - **Tenuta del registro**: per quanto conservarlo. È una soglia: va nelle impostazioni, non nel codice.
 - **Servizi che chiamano da un browser**: `sicurezza()` ammette come origine solo il gestionale, claude.ai e localhost. Un servizio che chiama da server (il caso normale) non ne risente.
@@ -124,5 +126,5 @@ Un accesso creato e mai autorizzato non apre niente. Un accesso revocato non si 
 ## 9. Dopo il push (Marco)
 
 1. Nel log del backend: «🔌 Connettore MCP attivo…» come sempre.
-2. In una chat con Claude: «che accessi esterni ci sono?» → nessuno. «Fammi vedere il registro del connettore» → le chiamate appena fatte.
+2. Ctrl+Shift+R, poi Impostazioni › 🔌 Connettore: si vedono Claude e Q fra i collegati e il registro comincia a riempirsi. In una chat con Claude: «che accessi esterni ci sono?» → nessuno.
 3. Quando il servizio dà il suo indirizzo di ritorno: creare l'accesso con le aree scelte, farlo collegare, autorizzarlo dalla pagina, poi guardare nel registro cosa ha chiamato.

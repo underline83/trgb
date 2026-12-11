@@ -3,6 +3,20 @@
 
 ---
 
+## 2026-12-11 — Dipendenti 2.51: «Vedi come» un dimesso `[core]`
+Marco, dopo il push della 2.50: «ho provato a "visualizzare" come sarà, ma vedo ancora tutto». «Vedi come» passava da un ramo di `get_current_user` che usciva prima del controllo dei dimessi (era il limite scritto nella 2.50).
+
+### Cambiato
+- `auth_service.py`: il controllo è una funzione sola, `_accesso_o_fuori`, usata sia per l'utente vero sia per «Vedi come». Vedere come una persona «solo_buste» dà gli stessi 403 che ha lei.
+- `vedi_come.py`: `inizia` risponde `accesso` / `accesso_fino`; se la persona è «spenta» non parte e dice perché (400).
+- `vediCome.js` 1.1: salva l'accesso all'inizio e lo toglie al ritorno. `App.jsx`: nel guscio «solo buste paga» resta la striscia «Torna a me».
+
+- Import cedolini PDF (`dipendenti.py` `_match_dipendente`): l'abbinamento cercava solo fra i dipendenti attivi, quindi il cedolino di chi è appena stato disattivato usciva come «nuovo dipendente» e la conferma avrebbe creato un doppione in anagrafica (Marco, cedolini di novembre: Lentini). Ora cerca prima fra gli attivi e poi fra i non attivi; l'anteprima mostra il chip «non attivo» (`DipendentiBustePaga.jsx`). Difetto vecchio, venuto a galla con i dimessi.
+- Buste Paga (`DipendentiBustePaga.jsx` 2.6): il filtro e la busta manuale elencano anche i non attivi, in fondo e marcati. Marco: a un dimesso «dovrebbe comunque accettare l'inserimento di documenti». Allegati e documenti in Anagrafica non avevano blocchi; resta fuori solo l'assegnazione di turni nuovi (voluto).
+
+### Verificato / NON verificato
+- 16 prove verdi (una nuova: «Vedi come» un dimesso, uno spento, un attivo, un ruolo vuoto) + abbinamento provato su un DB finto (CF, nome, omonimo ex che non ruba il cedolino all'attivo, fuzzy). NON provato nel browser.
+
 ## 2026-12-11 — Dipendenti 2.50 / sistema 6.32 (mig 267): accesso dei dimessi `[core]`
 Marco: «Una volta dimesso un utente resta attivo per 6 mesi per la lettura delle buste paga; tutto il resto viene bloccato». E: «Non mi serve sia retroattiva, parte da oggi. Chi è disattivato ad oggi è spento». Prima il controllo d'accesso non guardava il dipendente collegato all'utente: un dimesso teneva il suo ruolo intero finché l'utente non veniva tolto a mano.
 
@@ -37,19 +51,21 @@ Marco: «come possiamo aprirlo all'esterno con sicurezza, tracciamento di quello
 - `connettore_db.py` 1.2: `connettore_accessi`, `connettore_registro`; colonna `accesso_id` su `connettore_oauth_codici` e `connettore_oauth_token` (schema al boot, nessuna migrazione numerata).
 - `server.py` 1.31: strumenti `accessi_esterni_elenco`, `accesso_esterno_crea`, `accesso_esterno_modifica`, `accesso_esterno_revoca`, `connettore_registro` (solo superadmin, mai da un accesso esterno); classe `Vetrina` (elenco degli strumenti filtrato per accesso).
 - `scripts/connettore.py`: `--accessi`, `--aree`, `--nuovo-accesso`, `--revoca-accesso`, `--registro`.
-- `tests/test_connettore_accessi.py`: 22 prove.
+- Pannello in Impostazioni › 🔌 Connettore (solo superadmin; Marco: «Dentro TRGB, è il suo connettore»): `app/routers/connettore_router.py` 1.0 (`/connettore/`, `/connettore/accessi/`, `/connettore/autorizzazioni/{famiglia}/revoca`, `/connettore/registro/`), `ConnettoreImpostazioni.jsx` 1.0, linguetta in `ImpostazioniSistema.jsx` 1.10. Chi è collegato (Claude, Q, esterni), nuovo accesso, modifica, revoca, «cosa ha fatto», registro con periodo e filtri.
+- `tests/test_connettore_accessi.py`: 25 prove.
 
 ### Cambiato
 - `oauth.py` 1.3: un indirizzo di ritorno è ammesso se è di Claude, di localhost o di un accesso esterno attivo; la pagina del PIN dice che cosa si autorizza (nome, livello, aree); codici e token nascono legati all'accesso; accesso revocato o scaduto → token e rinnovo non aprono più niente.
-- `server.py`: ogni strumento è registrato con la sua area; davanti a ogni chiamata il controllo di area e livello per gli accessi esterni, dietro la riga nel registro. Un accesso esterno non arriva mai a `accesso_browser` né agli strumenti degli accessi.
+- `server.py`: ogni strumento è registrato con la sua area; davanti a ogni chiamata il controllo di area e livello per gli accessi esterni, dietro la riga nel registro. Un accesso esterno non arriva mai a `accesso_browser` né agli strumenti degli accessi. Il lettore generale (`trgb_leggi`) non legge `/connettore`.
+- `main.py`, `core/moduli/platform/module.json`: router `connettore_router` nella platform.
 - `VERSION` e sistema 6.31.
 
 ### Verificato / NON verificato
-- 22 prove verdi con `mcp` 2.3.0 e FastAPI: accessi, controllo, OAuth, e il giro vero su HTTP (registrazione, pagina, PIN, codice, token, elenco filtrato, chiamate negate nel registro, revoca). Claude si autorizza e chiama come prima.
-- NON provato: il backend intero avviato con queste modifiche, il connettore di claude.ai e Q dal vivo, un servizio esterno vero.
+- 25 prove verdi con `mcp` 2.3.0 e FastAPI: accessi, controllo, OAuth, rotte del pannello, e il giro vero su HTTP (registrazione, pagina, PIN, codice, token, elenco filtrato, chiamate negate nel registro, revoca). Claude si autorizza e chiama come prima.
+- NON provato: il pannello a schermo (JSX solo letto da Babel), il backend intero avviato con queste modifiche, il connettore di claude.ai e Q dal vivo, un servizio esterno vero.
 
 ### Resta
-- Livelli di scrittura e coda di approvazione in TRGB (decisione di Marco), pagina in Impostazioni (prima le schermate), notifica quando un esterno viene autorizzato o fermato, tenuta del registro.
+- Livelli di scrittura e coda di approvazione in TRGB (decisione di Marco), notifica quando un esterno viene autorizzato o fermato, tenuta del registro.
 
 ## 2026-12-11 — Clienti 3.61: Comunicazioni col cliente, primo passo `[core]`
 Nella scheda di ogni cliente la linguetta «Comunicazioni»: lo storico in ordine di data di mail, WhatsApp, prenotazioni, preventivi e recensioni. Idea di Marco dell'8/12 (Q #496), cinque decisioni sue prima del codice (abbinamento coi recapiti collegati; entra tutto, coi tag; un registro; scheda + Posta/WhatsApp; tre letture). **Da pushare.** Doc: `modulo_clienti_crm.md` §20.

@@ -39,6 +39,7 @@ from typing import Any, Dict, Optional
 from fastapi import HTTPException
 
 from app.core import security
+from app.services import accesso_dimessi
 from app.utils.locale_data import locale_data_path
 
 DB_PATH = locale_data_path("accessi.sqlite3")
@@ -170,10 +171,20 @@ def inizia(user: Dict[str, Any], username: Optional[str], ruolo: Optional[str]) 
         come_ruolo = info["role"]
         come_nome = info.get("display_name") or username.capitalize()
         dip = info.get("dipendente_id")
+        # Dimessi (mig 267): si vede quello che vede la persona. Se non entra più, lo si dice.
+        accesso = accesso_dimessi.stato_utente(come_ruolo, dip)
+        if accesso["stato"] == accesso_dimessi.SPENTO:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{come_nome} non entra più in TRGB: il dipendente è disattivato"
+                       + (f" e l'accesso alle buste paga è finito il {accesso['fino']}." if accesso["fino"]
+                          else " senza data di dimissione. Per riaprirgli le buste paga scrivi «Dimesso il» in Anagrafica."),
+            )
     else:
         if ruolo not in VALID_ROLES or ruolo == "superadmin":
             raise HTTPException(status_code=400, detail="Ruolo non valido")
         come_ruolo, come_nome, dip = ruolo, f"ruolo {ruolo}", None
+        accesso = {"stato": accesso_dimessi.PIENO, "fino": None}
 
     n = minuti()
     ora = _ora()
@@ -192,6 +203,8 @@ def inizia(user: Dict[str, Any], username: Optional[str], ruolo: Optional[str]) 
         "role": come_ruolo,
         "display_name": come_nome,
         "username": username or "",
+        "accesso": accesso["stato"],
+        "accesso_fino": accesso["fino"],
         "vedi_come": {"id": reg_id, "nome": come_nome, "ruolo": come_ruolo,
                       "username": username, "fino": fino, "chi": chi},
     }

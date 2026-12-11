@@ -119,6 +119,7 @@ from app.routers.alerts_router import router as alerts_router
 
 # HOME PER RUOLO — config pulsanti rapidi Home per ogni ruolo (sessione 49)
 from app.routers.home_actions_router import router as home_actions_router
+from app.routers.connettore_router import router as connettore_router  # pannello «Connettore» (M.K, 2026-12-11)
 
 # PUBBLICAZIONE WEB — mattone M.J: carica i PDF pubblici sull'FTP del sito
 from app.routers.pubblicazione_router import router as pubblicazione_router
@@ -897,6 +898,9 @@ _mount("alerts_router", alerts_router)
 
 # HOME ACTIONS (platform)
 _mount("home_actions_router", home_actions_router)
+
+# PANNELLO DEL CONNETTORE MCP (mattone M.K — platform): accessi esterni e registro, solo superadmin
+_mount("connettore_router", connettore_router)
 
 # PUBBLICAZIONE WEB (mattone M.J — platform)
 _mount("pubblicazione_router", pubblicazione_router)

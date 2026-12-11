@@ -492,6 +492,12 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   dipendenti: {
+    // 2.51 (2026-12-11): «Vedi come» una persona dimessa mostra quello che vede lei (solo le sue buste paga, stesso blocco
+    //   del backend, con la striscia «Torna a me»); se la persona non entra più, «Vedi come» lo dice invece di aprire
+    //   tutto. auth_service (_accesso_o_fuori), vedi_come.py, vediCome.js 1.1, App.jsx. Nessuna migrazione.
+    //   Import cedolini PDF: l'abbinamento guarda anche i dipendenti NON attivi (prima gli attivi): l'ultimo cedolino
+    //   di un dimesso non viene più proposto come «nuovo dipendente» (doppione in anagrafica); chip «non attivo» in anteprima.
+    //   Buste Paga: i non attivi compaiono nel filtro e nella busta manuale (in fondo, «(non attivo)»).
     // 2.50 (2026-12-11): Dimessi — quando un dipendente viene disattivato prende la data «Dimesso il» (oggi, correggibile
     //   in Anagrafica) e il suo utente resta aperto SOLO per le sue buste paga, per i mesi di Impostazioni › Dimessi (6);
     //   tutto il resto è 403 dal backend, poi non entra più e la tile del login sparisce. Non retroattivo: chi era già
@@ -556,7 +562,7 @@ const MODULE_VERSIONS = {
     // 2.43 (2026-11-05): calendario .ics — chi lavora in più reparti (Marco:
     //   cucina e sala) ha un abbonamento per reparto (?reparto=CUCINA/SALA), così
     //   sul telefono sono due calendari di due colori. Ferie/permessi nel principale.
-    version: "2.50",
+    version: "2.51",
     label: "Dipendenti",
     status: "stabile",
     color: "green",
@@ -1246,7 +1252,7 @@ const MODULE_VERSIONS = {
   },
   sistema: {
     // 6.32 (2026-12-11): mig 267 — dipendenti.data_dimissione + dimessi_mesi_buste_paga: l'utente di un dipendente dimesso vede solo le sue buste paga per N mesi, poi non entra (accesso_dimessi.py, in get_current_user).
-    // 6.31 (2026-12-11): connettore 1.31 — accessi esterni (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata; tabelle connettore_accessi e connettore_registro al boot, nessuna migrazione.
+    // 6.31 (2026-12-11): connettore 1.31 — accessi esterni (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata; tabelle connettore_accessi e connettore_registro al boot, nessuna migrazione. Impostazioni › 🔌 Connettore (solo superadmin): chi è collegato, nuovo accesso, revoca, registro.
     // 6.30 (2026-12-11): mig 266 — clienti_comunicazioni, clienti_comunicazioni_chi, clienti_recapiti (registro delle comunicazioni col cliente).
     // 6.28 (2026-12-04): mig 264 — turni_ore_mese + turni_ore_mese_correzioni («Ore del mese» per lo studio paghe) e festivi in dipendenti_settings.
     // 6.29 (2026-12-08): mig 265 — occasione «Gourmantico» sulle prenotazioni vecchie che l'avevano solo in nota.

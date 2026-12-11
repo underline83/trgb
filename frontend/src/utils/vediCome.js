@@ -1,5 +1,6 @@
 // FILE: frontend/src/utils/vediCome.js
-// @version: v1.0 — «Vedi come» del superadmin (2026-11-06) — modulo platform [core]
+// @version: v1.1 — una persona dimessa si vede col suo guscio «solo buste paga» (2026-12-11) — modulo platform [core]
+// v1.0 — «Vedi come» del superadmin (2026-11-06)
 //
 // Il superadmin vede TRGB come una persona (suo ruolo + suo dipendente) o come un
 // ruolo «vuoto». La sicurezza è tutta nel backend (app/services/vedi_come.py): qui
@@ -12,7 +13,7 @@
 // «Torna a me» (o scadenza): POST /auth/vedi-come/fine col pass VERO, che scrive la
 // fine nel registro e restituisce un pass vero rinnovato.
 
-import { API_BASE } from "../config/api";
+import { API_BASE, salvaAccesso } from "../config/api";
 
 const CHIAVI = ["token", "role", "username", "display_name"];
 
@@ -49,6 +50,7 @@ export async function iniziaVediCome({ username, ruolo }) {
   localStorage.setItem("username", data.username || "");
   localStorage.setItem("display_name", data.display_name || "");
   localStorage.setItem("vedi_come", JSON.stringify(data.vedi_come));
+  salvaAccesso(data); // persona dimessa → guscio «solo buste paga» (mig 267)
   sessionStorage.removeItem("trgb_gm"); // niente modalità gestione mentre si è un altro
   window.location.href = "/";
 }
@@ -80,6 +82,7 @@ export async function tornaAMe({ scaduto = false, reload = true } = {}) {
   }
   if (nuovo?.access_token) localStorage.setItem("token", nuovo.access_token);
   localStorage.removeItem("vedi_come");
+  salvaAccesso(null); // il superadmin torna pieno
   if (reload) window.location.href = "/";
 }
 
@@ -100,4 +103,5 @@ export function chiudiPerLogout() {
   }
   for (const k of CHIAVI) localStorage.removeItem(`vero_${k}`);
   localStorage.removeItem("vedi_come");
+  salvaAccesso(null);
 }

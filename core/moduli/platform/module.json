@@ -15,7 +15,8 @@
     "home_actions_router",
     "backup_router",
     "pubblicazione_router",
-    "ponte_router"
+    "ponte_router",
+    "connettore_router"
   ],
   "endpoint_prefix": [
     "/auth",
@@ -33,7 +34,8 @@
     "/mcp",
     "/oauth/pin",
     "/.well-known/oauth-*",
-    "/ponte"
+    "/ponte",
+    "/connettore"
   ],
   "tabelle_db": [
     "users (users.json)",

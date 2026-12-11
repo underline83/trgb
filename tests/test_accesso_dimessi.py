@@ -161,6 +161,7 @@ class C_DentroAuth(unittest.TestCase):
             "spento": {"password_hash": h, "role": "sala", "dipendente_id": 2},
             "buste":  {"password_hash": h, "role": "sala", "dipendente_id": 3},
             "capo":   {"password_hash": h, "role": "admin", "dipendente_id": 2},
+            "boss":   {"password_hash": h, "role": "superadmin"},
         })
         au._save_users = lambda u: None
         app = FastAPI()
@@ -206,6 +207,28 @@ class C_DentroAuth(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()["accesso"], "solo_buste")
         self.assertEqual(self.c.get("/vini/", headers=h).status_code, 403)
+
+    def test_vedi_come_un_dimesso(self):
+        # «Vedi come» una persona dimessa: stesso blocco che ha lei
+        from fastapi import HTTPException
+        from app.services import vedi_come
+        boss = {"username": "boss", "role": "superadmin"}
+        out = vedi_come.inizia(boss, "buste", None)
+        self.assertEqual(out["accesso"], "solo_buste")
+        h = {"Authorization": "Bearer " + out["access_token"]}
+        r = self.c.get("/dipendenti/mie-buste-paga/", headers=h)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["dipendente_id"], 3)
+        self.assertEqual(self.c.get("/vini/", headers=h).status_code, 403)
+        # chi non entra più non si può «vedere»: lo dice
+        with self.assertRaises(HTTPException) as e:
+            vedi_come.inizia(boss, "spento", None)
+        self.assertEqual(e.exception.status_code, 400)
+        # una persona attiva e un ruolo vuoto: come prima
+        out = vedi_come.inizia(boss, "vivo", None)
+        self.assertEqual(out["accesso"], "pieno")
+        self.assertEqual(self.c.get("/vini/", headers={"Authorization": "Bearer " + out["access_token"]}).status_code, 200)
+        self.assertEqual(vedi_come.inizia(boss, None, "sala")["accesso"], "pieno")
 
     def test_chiamata_a_mano_senza_request(self):
         from fastapi import HTTPException

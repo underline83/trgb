@@ -1,4 +1,5 @@
-// @version: v2.5 — chip «✓ letta / non letta»: presa visione del dipendente (mig 198, 2026-10-18)
+// @version: v2.6 — i non attivi nei menu (filtro e busta manuale) e chip «non attivo» nell'anteprima PDF (2026-12-11)
+// v2.5 — chip «✓ letta / non letta»: presa visione del dipendente (mig 198, 2026-10-18)
 // v2.4 — import F24: rate create nello Scadenzario CG (mig 190, 2026-10-16)
 // v2.3-mattoni — M.I primitives (Btn) su CTA header, anteprima, form manuale
 // Buste Paga: lista cedolini, inserimento manuale, upload PDF LUL 2-step (anteprima + conferma)
@@ -60,12 +61,15 @@ export default function DipendentiBustePaga() {
       if (filtroDip) params.set("dipendente_id", filtroDip);
       const [bpRes, dipRes] = await Promise.all([
         apiFetch(`${API_BASE}/dipendenti/buste-paga?${params}`),
-        apiFetch(`${API_BASE}/dipendenti/?include_inactive=false`),
+        // anche i non attivi: a un dimesso si deve poter filtrare e inserire una busta (2026-12-11)
+        apiFetch(`${API_BASE}/dipendenti/?include_inactive=true`),
       ]);
       if (bpRes.ok) setData(await bpRes.json());
       if (dipRes.ok) {
         const d = await dipRes.json();
-        setDipendenti(Array.isArray(d) ? d : d.dipendenti || []);
+        const lista = Array.isArray(d) ? d : d.dipendenti || [];
+        // attivi prima, poi i non attivi (ordine d'arrivo conservato dentro i due gruppi)
+        setDipendenti([...lista.filter(x => x.attivo), ...lista.filter(x => !x.attivo)]);
       }
     } catch (e) {
       console.error("Errore:", e);
@@ -573,7 +577,7 @@ export default function DipendentiBustePaga() {
           <select value={filtroDip} onChange={e => setFiltroDip(e.target.value)}
             className="border border-neutral-300 rounded-lg px-2 py-1 text-xs">
             <option value="">Tutti</option>
-            {dipendenti.map(d => <option key={d.id} value={d.id}>{d.cognome} {d.nome}</option>)}
+            {dipendenti.map(d => <option key={d.id} value={d.id}>{d.cognome} {d.nome}{d.attivo ? "" : " (non attivo)"}</option>)}
           </select>
         </div>
         <div className="ml-auto flex items-center gap-4 text-xs">
@@ -618,6 +622,10 @@ export default function DipendentiBustePaga() {
                           onChange={() => toggleAbbinato(c.idx)}
                           className="rounded border-neutral-300 text-purple-600" />
                         <span className="font-medium text-neutral-800">{c.cognome_nome}</span>
+                        {/* abbinato a un dipendente non più attivo (ultimo cedolino di un dimesso) */}
+                        {c.dipendente_attivo === false && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-neutral-200 text-neutral-600 font-medium">non attivo</span>
+                        )}
                         <span className="text-neutral-400">{MESI[c.mese]} {c.anno}</span>
                         <span className="font-mono text-purple-700 font-semibold">{"\u20AC"} {fmt(c.netto)}</span>
                         {c.lordo && <span className="text-neutral-500">lordo {"\u20AC"} {fmt(c.lordo)}</span>}
@@ -848,7 +856,7 @@ export default function DipendentiBustePaga() {
               <select value={form.dipendente_id} onChange={e => setForm({ ...form, dipendente_id: e.target.value })}
                 className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-sm">
                 <option value="">Seleziona...</option>
-                {dipendenti.map(d => <option key={d.id} value={d.id}>{d.cognome} {d.nome}</option>)}
+                {dipendenti.map(d => <option key={d.id} value={d.id}>{d.cognome} {d.nome}{d.attivo ? "" : " (non attivo)"}</option>)}
               </select>
             </div>
             <div>
