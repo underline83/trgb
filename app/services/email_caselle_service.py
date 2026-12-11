@@ -112,8 +112,16 @@ DEFAULT = {
                         r"notifications?|notifiche|marketing|promo)([._+-]|@)",
     "segni_spam": ["*****SPAM*****"],
     "ore_nuova": 24,
+    # allegati delle bozze (email_allegati_service, 2026-12-11)
+    "allegato_max_mb": 10,            # un file
+    "allegati_totale_max_mb": 20,     # tutti i file di una bozza
+    "allegati_tipi": ["pdf", "jpg", "jpeg", "png", "heic", "gif", "txt", "csv", "xml",
+                      "doc", "docx", "xls", "xlsx", "odt", "ods", "zip", "p7m", "eml"],
+    "caricamento_minuti": 15,         # quanto vale un link di caricamento
+    "allegati_giorni": 30,            # dopo quanti giorni dalla chiusura della bozza si cancellano i file
 }
-NUMERICI = ("minuti", "giorni_primo_import", "giorni_flag", "max_mb", "max_caratteri", "max_per_giro", "ore_nuova")
+NUMERICI = ("minuti", "giorni_primo_import", "giorni_flag", "max_mb", "max_caratteri", "max_per_giro", "ore_nuova",
+            "allegato_max_mb", "allegati_totale_max_mb", "caricamento_minuti", "allegati_giorni")
 GIRI_TENUTI = 2000
 AVVISO_TERZI = base.AVVISO_TERZI
 
@@ -183,6 +191,9 @@ def config() -> dict:
     out["attiva"] = _bool(out["attiva"])
     if not isinstance(out["segni_spam"], list):
         out["segni_spam"] = DEFAULT["segni_spam"]
+    if not isinstance(out["allegati_tipi"], list) or not out["allegati_tipi"]:
+        out["allegati_tipi"] = DEFAULT["allegati_tipi"]
+    out["allegati_tipi"] = [str(x).strip().lower().lstrip(".") for x in out["allegati_tipi"] if str(x).strip()]
     caselle = []
     for c in f.get("caselle") or []:
         if not isinstance(c, dict) or not c.get("indirizzo"):
@@ -324,6 +335,10 @@ def salva_impostazioni(dati: dict) -> dict:
                 raise ValueError(f"mittenti_massivi: espressione non valida ({e})")
         elif k == "segni_spam":
             v = [str(x).strip() for x in (v if isinstance(v, list) else str(v).split("\n")) if str(x).strip()]
+        elif k == "allegati_tipi":
+            v = [x.strip().lower().lstrip(".") for x in (v if isinstance(v, list) else re.split(r"[,\s]+", str(v))) if str(x).strip()]
+            if not v or any(not re.fullmatch(r"[a-z0-9]{1,8}", x) for x in v):
+                raise ValueError("allegati_tipi: estensioni separate da virgola (pdf, jpg, …)")
         cur[k] = v
     _scrivi_file(cur)
     return stato()

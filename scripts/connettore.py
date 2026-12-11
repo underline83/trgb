@@ -86,7 +86,7 @@ def stampa_accessi(tutte: bool) -> None:
 
 
 def stampa_registro(giorni: int, accesso_id, esterni: bool) -> None:
-    for r in accessi.riepilogo(giorni, solo_esterni=esterni or bool(accesso_id)):
+    for r in accessi.riepilogo(giorni, solo_esterni=esterni, accesso_id=accesso_id):
         chi = f"{r.get('accesso_nome')} ({r.get('chi')})" if r.get("accesso_nome") else (r.get("chi") or "—")
         print(f"{chi:<32} chiamate {r['chiamate']:>5}  scritture {r['scritture']:>4}  "
               f"errori {r['errori']:>3}  negate {r['negate']:>3}  ultima {r['ultima']}")

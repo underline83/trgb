@@ -329,11 +329,13 @@ def _costruisci(
 
 
 def costruisci_messaggio(to, subject: str, body: str = "", cc=None, intestazioni: Optional[dict] = None,
-                         account: Optional[dict] = None) -> EmailMessage:
-    """Il messaggio come partirebbe, senza mandarlo (per le bozze messe nella casella)."""
+                         account: Optional[dict] = None,
+                         allegati: Optional[Sequence[Allegato]] = None) -> EmailMessage:
+    """Il messaggio come partirebbe, senza mandarlo (per le bozze messe nella casella).
+    `allegati` (2026-12-11): la bozza si apre in Mail coi file già dentro."""
     to = [to] if isinstance(to, str) else list(to)
     cc = [cc] if isinstance(cc, str) else list(cc or [])
-    return _costruisci(to, subject, body, None, cc, None, intestazioni, account)
+    return _costruisci(to, subject, body, allegati, cc, None, intestazioni, account)
 
 
 def invia_email(

@@ -1088,8 +1088,9 @@ def _smtp_mancanti() -> List[str]:
 
 
 def rispondi(email_id: int, testo: str, utente: str, a=None, cc=None, oggetto: Optional[str] = None,
-             cita: bool = True, segna_gestita: bool = True) -> Optional[dict]:
-    """Manda la risposta e la registra (anche se fallisce). Ritorna {ok, errore, risposta, mail}."""
+             cita: bool = True, segna_gestita: bool = True, allegati=None) -> Optional[dict]:
+    """Manda la risposta e la registra (anche se fallisce). Ritorna {ok, errore, risposta, mail}.
+    `allegati` (2026-12-11): [(nome, contenuto, mime)] — quelli della bozza preparata da Q."""
     from app.services import email_service
     if not (testo or "").strip():
         raise ValueError("Testo vuoto")
@@ -1120,7 +1121,8 @@ def rispondi(email_id: int, testo: str, utente: str, a=None, cc=None, oggetto: O
         rif = [x for x in (r.get("riferimenti") or "").split() if x] + [mid]
         intest["References"] = " ".join(dict.fromkeys(rif))
 
-    esito = email_service.invia_email(to=a, subject=oggetto, body=corpo, cc=cc or None, intestazioni=intest)
+    esito = email_service.invia_email(to=a, subject=oggetto, body=corpo, cc=cc or None, intestazioni=intest,
+                                      allegati=allegati or None)
 
     conn = get_email_conn()
     try:

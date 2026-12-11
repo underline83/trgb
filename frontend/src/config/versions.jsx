@@ -652,6 +652,12 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   clienti: {
+    // 3.62 (2026-12-11): Posta — ALLEGATI sulle bozze preparate da Q (Marco 11/12: 8 bollette da trascinare a mano in Mail).
+    //   La bozza si apre in Mail coi file dentro; posta_invia li manda e la copia in Inviata li ha. I file arrivano col
+    //   link di caricamento usa-e-getta (dal Mac, via terminale) o per riferimento a file che TRGB ha già (bollette di
+    //   Utenze, allegati delle pratiche, un'altra bozza). Pagina Posta: elenco «📎 nome · peso» sulla bozza; da trgb@ la
+    //   risposta parte coi file della bozza. Limiti in email_caselle.json. email_allegati_service 1.0,
+    //   email_scrittura_service 1.4, email_router 1.11, connettore 1.33, ClientiPosta 1.12. Mig 268 (sistema 6.33).
     // 3.61 (2026-12-11): COMUNICAZIONI col cliente, primo passo (Marco 8-10/12, Q #496) — scheda cliente › linguetta «Comunicazioni»:
     //   lo storico in ordine di data di mail (tutte le caselle, ricevute e mandate), chat WhatsApp, prenotazioni (fatta, cambiata,
     //   cancellata, no-show, visita), preventivi, recensioni TheFork. Entra tutto, anche l'automatico, con quattro tag a valori fissi
@@ -837,7 +843,7 @@ const MODULE_VERSIONS = {
     //   annullo/riattiva con storico movimenti, PDF buono A5 con identita'
     //   del locale, alert M.F sulle card in scadenza. Nessun impatto su
     //   corrispettivi/chiusure: registro informativo separato dalla cassa.
-    version: "3.61",
+    version: "3.62",
     label: "Gestione Clienti",
     status: "beta",
     color: "blue",
@@ -1063,7 +1069,9 @@ const MODULE_VERSIONS = {
     //   Archivio: la ricerca guarda anche l'occasione. Mig 265: occasione «Gourmantico» sulle vecchie che l'avevano in nota.
     // 2.83 (2026-12-08): Elenco sul telefono — il nome non sparisce più dietro le etichette e a scheda aperta si legge intero.
     // 2.84 (2026-12-08): Elenco — a riga aperta, in «Dettagli», la stessa riga «Arrivata oggi alle 10:32 · da TheFork» di Servizio.
-    version: "2.84",
+    // 2.85 (2026-12-11): la sala nel form «Nuova prenotazione» è quella di Servizio — una tavolata (unita dalla mappa del turno,
+    //   o da una prenotazione presente a quell'ora) è un pezzo solo e si sceglie intera; prima i suoi tavoli finivano sotto quelli spostati.
+    version: "2.85",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1251,6 +1259,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.33 (2026-12-11): mig 268 — allegati delle bozze di posta: tabelle email_bozze_allegati e email_caricamenti (email.sqlite3), email_allegati_service (M.D), connettore 1.33
     // 6.32 (2026-12-11): mig 267 — dipendenti.data_dimissione + dimessi_mesi_buste_paga: l'utente di un dipendente dimesso vede solo le sue buste paga per N mesi, poi non entra (accesso_dimessi.py, in get_current_user).
     // 6.31 (2026-12-11): connettore 1.31 — accessi esterni (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata; tabelle connettore_accessi e connettore_registro al boot, nessuna migrazione. Impostazioni › 🔌 Connettore (solo superadmin): chi è collegato, nuovo accesso, revoca, registro.
     // 6.30 (2026-12-11): mig 266 — clienti_comunicazioni, clienti_comunicazioni_chi, clienti_recapiti (registro delle comunicazioni col cliente).
@@ -1461,7 +1470,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.32",
+    version: "6.33",
     label: "Sistema",
     status: "stabile",
     color: "green",

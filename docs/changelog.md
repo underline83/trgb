@@ -3,6 +3,37 @@
 
 ---
 
+## 2026-12-11 — Clienti 3.62 / sistema 6.33 (mig 268) / connettore 1.33: allegati sulle bozze di posta `[core]`
+Marco, 11/12: una mail a un fornitore con 8 bollette PDF. `posta_bozza` ha fatto la bozza ma non poteva allegare: i file li ha trascinati lui in Mail. Fra quattro strade ha scelto il link di caricamento più i file che TRGB ha già.
+
+### Aggiunto
+- `email_allegati_service.py` 1.0 (mattone M.D): allegati di una bozza (riga + copia del file in `<upload>/email_bozze/<bozza>/`), controlli su nome, tipo e peso, fonti registrate dai moduli, link di caricamento usa-e-getta (del segreto si tiene solo l'impronta), pulizia dei file delle bozze chiuse.
+- Mig 268: tabelle `email_bozze_allegati`, `email_caricamenti` in `email.sqlite3`.
+- `POST /email/caricamento/{segreto}`: carica file su UNA bozza, senza login, col segreto nell'indirizzo; vale pochi minuti e finché un caricamento riesce.
+- Connettore 1.33: `posta_bozza` con `allegati` (riferimenti: `utenza:<id>`, `pratica:<id>/<passo>`, `bozza:<id>`) e `carica_file`; strumento nuovo `posta_bozza_allega`.
+- Fonti: `utenza` (`cg_utenze_router.py`), `pratica` (`pratiche_router.py`).
+- Pagina Posta (`ClientiPosta.jsx` 1.12): elenco «📎 nome · peso» sulla bozza.
+
+### Cambiato
+- `email_scrittura_service.py` 1.4: la bozza nasce in Mail coi file dentro; `aggiungi_allegati` la riscrive nelle Bozze (una bozza IMAP si sostituisce, non si modifica); l'invio manda gli allegati e la copia in Inviata li ha; se un file manca l'invio si ferma. Una bozza nuova per la stessa mail non eredita gli allegati.
+- `email_service.costruisci_messaggio(allegati=)`, `email_in_service.rispondi(allegati=)`, `POST /email/in/{id}/rispondi` con `bozza_id`: da trgb@ la risposta parte coi file della bozza.
+- Limiti in `email_caselle.json`: `allegato_max_mb` 10, `allegati_totale_max_mb` 20, `allegati_tipi`, `caricamento_minuti` 15, `allegati_giorni` 30.
+
+### Non fa (ancora)
+- Trascinare file sulla bozza dalla pagina Posta; togliere un solo allegato (si rifà la bozza); aprire un allegato dalla pagina; modulo dei limiti nella pagina.
+- Non provato su Aruba vero né da Cowork.
+
+## 2026-12-11 — Prenotazioni 2.85: la sala del form è quella di Servizio `[core]`
+
+### Corretto
+- Form «Nuova prenotazione», sala a fianco (`components/SalaForm.jsx` 1.2): prendeva dalla mappa del turno i tavoli spostati ma scioglieva sempre le tavolate nei singoli tavoli, alle posizioni di base. Con una tavolata e due tavoli spostati al suo posto (pranzo dell'11/12: 9 e 6 finiti sotto 8 e 7) i tavoli si coprivano. Ora una tavolata unita dalla mappa del turno è sempre un pezzo solo; quella nata da una prenotazione lo è se quella prenotazione c'è nell'intervallo di quella che si sta scrivendo, altrimenti i tavoli restano singoli.
+- Una tavolata libera si sceglie intera con un tocco (`PrenotazioniForm.jsx` 2.11: `toggleTavolo` accetta più nomi).
+
+### Verificato / NON verificato
+- Solo controllo di sintassi. **Non provato nel browser.**
+
+---
+
 ## 2026-12-11 — Dipendenti 2.51: «Vedi come» un dimesso `[core]`
 Marco, dopo il push della 2.50: «ho provato a "visualizzare" come sarà, ma vedo ancora tutto». «Vedi come» passava da un ramo di `get_current_user` che usciva prima del controllo dei dimessi (era il limite scritto nella 2.50).
 
@@ -53,6 +84,7 @@ Marco: «come possiamo aprirlo all'esterno con sicurezza, tracciamento di quello
 - `scripts/connettore.py`: `--accessi`, `--aree`, `--nuovo-accesso`, `--revoca-accesso`, `--registro`.
 - Pannello in Impostazioni › 🔌 Connettore (solo superadmin; Marco: «Dentro TRGB, è il suo connettore»): `app/routers/connettore_router.py` 1.0 (`/connettore/`, `/connettore/accessi/`, `/connettore/autorizzazioni/{famiglia}/revoca`, `/connettore/registro/`), `ConnettoreImpostazioni.jsx` 1.0, linguetta in `ImpostazioniSistema.jsx` 1.10. Chi è collegato (Claude, Q, esterni), nuovo accesso, modifica, revoca, «cosa ha fatto», registro con periodo e filtri.
 - `tests/test_connettore_accessi.py`: 25 prove.
+- Pannello 1.1 (dopo il primo giro di Marco): ogni autorizzazione di Claude dice «In uso oggi» o «Ferma da N giorni» e quando si chiude da sola; Q «nessuna chiamata dal…» al posto di «mai»; il riepilogo del registro segue i filtri accesso e utente (`accessi.py` 1.2, `connettore_router.py` 1.1, `ConnettoreImpostazioni.jsx` 1.1).
 
 ### Cambiato
 - `oauth.py` 1.3: un indirizzo di ritorno è ammesso se è di Claude, di localhost o di un accesso esterno attivo; la pagina del PIN dice che cosa si autorizza (nome, livello, aree); codici e token nascono legati all'accesso; accesso revocato o scaduto → token e rinnovo non aprono più niente.

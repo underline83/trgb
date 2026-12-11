@@ -55,6 +55,23 @@ router = APIRouter(
 init_pratiche_db()
 
 
+def _allegato_di_passo(resto: str):
+    """Fonte «pratica» degli allegati di posta (email_allegati_service, 2026-12-11)."""
+    pezzi = resto.split("/")
+    if len(pezzi) != 2 or not all(x.strip().isdigit() for x in pezzi):
+        raise ValueError("si scrive «pratica:<id pratica>/<id passo>»")
+    return svc.percorso_allegato(int(pezzi[0]), int(pezzi[1]))
+
+
+# Il mattone M.D non importa dal modulo: è il modulo che dichiara i file che sa dare.
+from app.services import email_allegati_service as _allegati_posta  # noqa: E402
+
+_allegati_posta.registra_fonte(
+    "pratica", _allegato_di_passo,
+    "pratica:<id pratica>/<id passo> — l'allegato di un passo di una pratica (gli id: pratica_leggi)",
+    modulo="pratiche")
+
+
 def _errori(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)

@@ -1,4 +1,6 @@
-// @version: v1.11 (2026-12-03) — nomi degli stati scelti da Marco: Nuova / Da rispondere / Risposta / Gestita (valori invariati:
+// @version: v1.12 (2026-12-11) — allegati delle bozze: l'elenco (📎 nome · peso) nel riquadro della bozza e nel «Rispondi»
+//   di trgb@ già compilato; da trgb@ la risposta parte coi file della bozza (bozza_id nel POST /rispondi)
+// v1.11 (2026-12-03) — nomi degli stati scelti da Marco: Nuova / Da rispondere / Risposta / Gestita (valori invariati:
 //   da_guardare / tocca_a_me / aspetto_loro / chiusa); il filtro di prima «Da rispondere» si chiama «Senza risposta».
 // v1.10 (2026-12-03) — stato degli SCAMBI (Marco 3/12: «degli stati per le singole email», raggruppate per
 //   scambio): chip di stato sulle righe, filtro per stato, «Per scambio» (una riga per scambio, con quante mail ha),
@@ -243,7 +245,7 @@ export default function ClientiPosta() {
       } catch { /* senza bozza si scrive da zero */ }
       setRisp({ a: bz?.a || (b.a || []).join(", "), cc: bz ? (bz.cc || "") : (b.cc || []).join(", "),
         oggetto: bz?.oggetto || b.oggetto || "", testo: bz?.testo || "", cita: bz ? !!bz.cita : true, gestita: true,
-        citazione: b.citazione || "", configurata: b.email_configurata, bozzaId: bz?.id || null, bozzaDa: bz?.creata_da || null });
+        citazione: b.citazione || "", configurata: b.email_configurata, bozzaId: bz?.id || null, bozzaDa: bz?.creata_da || null, allegati: bz?.allegati || [] });
     } catch (e) {
       showToast(e.message, true);
     }
@@ -256,7 +258,7 @@ export default function ClientiPosta() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ testo: risp.testo, a: risp.a, cc: risp.cc, oggetto: risp.oggetto,
-          cita: risp.cita, segna_gestita: risp.gestita }),
+          cita: risp.cita, segna_gestita: risp.gestita, bozza_id: risp.bozzaId || null }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || `Errore ${res.status}`);
@@ -653,6 +655,7 @@ export default function ClientiPosta() {
                       {risp.bozzaId && (
                         <p className="text-xs text-violet-800">📝 Testo preparato da {risp.bozzaDa || "Q"}: rileggilo, correggilo se serve e premi Invia.</p>
                       )}
+                      <AllegatiBozza allegati={risp.allegati} nota="partono con la risposta" />
                       {risp.configurata === false && (
                         <p className="text-xs text-red-700">Il canale email non è configurato: Impostazioni Sistema › Email.</p>
                       )}
@@ -847,6 +850,25 @@ function TemplateRisposta({ nomeIniziale, onCompilato, etichetta = "Compila", to
       {(esito?.avvisi || []).map((a, i) => (
         <p key={i} className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5">{a}</p>
       ))}
+    </div>
+  );
+}
+
+// Allegati di una bozza (2026-12-11): solo l'elenco, nome e peso. I file li mette Q (link di caricamento o file di TRGB).
+function AllegatiBozza({ allegati, nota }) {
+  const lista = allegati || [];
+  if (!lista.length) return null;
+  const peso = (kb) => (kb >= 1024 ? `${(kb / 1024).toFixed(1).replace(".", ",")} MB` : `${kb} KB`);
+  return (
+    <div className="text-xs text-neutral-700">
+      <div className="flex flex-wrap gap-1.5">
+        {lista.map((a) => (
+          <span key={a.id} className="px-2 py-1 rounded-lg bg-white border border-violet-200">📎 {a.nome} · {peso(a.kb)}</span>
+        ))}
+      </div>
+      <p className="text-[11px] text-neutral-500 mt-1">
+        {lista.length === 1 ? "1 allegato" : `${lista.length} allegati`}{nota ? `: ${nota}` : ""}.
+      </p>
     </div>
   );
 }
@@ -1064,6 +1086,7 @@ function MailCasella({ m, etichetta, onChiudi, onAggiorna, onCestinata, onApri, 
             A {m.bozza.a}{m.bozza.cc ? ` · Cc ${m.bozza.cc}` : ""} · {m.bozza.oggetto}
           </div>
           <pre className="whitespace-pre-wrap font-sans text-sm text-neutral-800 bg-white border border-violet-100 rounded-lg p-2">{m.bozza.testo}</pre>
+          <AllegatiBozza allegati={m.bozza.allegati} nota="sono già dentro la bozza in Mail" />
           <p className="text-[11px] text-neutral-500">
             È nelle Bozze della casella{m.bozza.cartella_bozze ? ` (${m.bozza.cartella_bozze})` : ""}: puoi aprirla in Mail, correggerla e mandarla da lì.
           </p>

@@ -146,6 +146,17 @@ Prove (2026-11-19): 16 test in `tests/test_email_caselle.py`, gli strumenti regi
 | `posta_invia` | manda una bozza: SMTP della casella, copia nell'Inviata, bozza tolta; trgb@ via `email_in_service.rispondi`; PEC no | `email_scrittura_service.invia_bozza` | admin | manda (distruttivo) |
 | `posta_bozze` | bozze da mandare / inviate / annullate | `email_scrittura_service.bozze` | admin | sola lettura |
 | `posta_bozza_annulla` | annulla e toglie dalle Bozze (solo quella di TRGB) | `email_scrittura_service.annulla_bozza` | admin | scrive |
+| `posta_bozza_allega` | aggiunge allegati a una bozza che c'è: riferimenti a file di TRGB e/o un link di caricamento nuovo; dice le fonti disponibili | `email_scrittura_service.aggiungi_allegati`, `link_caricamento` | admin | scrive |
+
+**Allegati sulle bozze** (2026-12-11, server 1.33, mig 268, `email_allegati_service`). Nati dalla mail dell'11/12 con 8 bollette che Marco ha dovuto trascinare a mano in Mail. Due strade, scelte da Marco:
+
+- **File che TRGB ha già**, per riferimento: `posta_bozza(allegati=["utenza:12", "pratica:3/40", "bozza:7"])`. Le fonti le registrano i moduli (`registra_fonte`): oggi `utenza` (PDF delle bollette di Controllo Gestione › Utenze), `pratica` (allegato di un passo), `bozza` (gli allegati di un'altra bozza). Valgono solo se il modulo è attivo.
+- **File sul computer di Marco**, col **link di caricamento usa-e-getta**: `posta_bozza(carica_file=true)` risponde con `caricamento.url`; Claude carica dal terminale (`curl -F "file=@uno.pdf" -F "file=@due.pdf" <url>`), il server aggiunge i file alla bozza e la riscrive nelle Bozze della casella coi file dentro. Il link vale `caricamento_minuti` (15), per una bozza sola, finché un caricamento riesce. Non legge e non manda niente.
+- Scartato: il contenuto del file dentro la chiamata dello strumento (lo scriverebbe il modello carattere per carattere: regge pochi KB).
+
+Una bozza nuova per la stessa mail **non eredita** gli allegati: si ripassano con `bozza:<id di prima>`. `posta_bozza`, `posta_bozze` e `posta_invia` rispondono con `allegati` (nome, kb, origine). Limiti in `email_caselle.json`: `allegato_max_mb` (10), `allegati_totale_max_mb` (20), `allegati_tipi`, `caricamento_minuti` (15), `allegati_giorni` (30: dopo, i file delle bozze chiuse si cancellano e resta il nome). Si cambiano con `PUT` delle impostazioni caselle; nella pagina non c'è ancora il modulo per farlo.
+
+Provato (2026-12-11): `tests/test_email_scrittura.py` (12 test nuovi sugli allegati), caricamento vero via HTTP in locale (2 PDF da 1,3 MB), il VPS accetta richieste fino ad almeno 25 MB, da Claude Code sul Mac il VPS si raggiunge. **Non provato**: Aruba vero (bozza riscritta e invio con allegati), il caricamento da Cowork o dalla chat (il terminale lì può avere la rete filtrata).
 
 Prove (2026-11-20): `tests/test_email_scrittura.py` (9) + giro completo con Dovecot e SMTP di prova. Non provato: Aruba vero.
 

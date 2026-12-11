@@ -66,6 +66,35 @@ def _path_archivio(pdf_hash: str) -> Path | None:
     return matches[0] if matches else None
 
 
+def _pdf_di_bolletta(resto: str):
+    """Fonte «utenza» degli allegati di posta (email_allegati_service, 2026-12-11): il PDF
+    archiviato di una bolletta, per id. Solleva ValueError con un messaggio leggibile."""
+    if not resto.isdigit():
+        raise ValueError("dopo «utenza:» serve l'id della bolletta")
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT numero_bolletta, pdf_hash FROM cg_utenze_bollette WHERE id = ?", (int(resto),)).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise ValueError("bolletta non trovata")
+    p = _path_archivio(row["pdf_hash"]) if row["pdf_hash"] else None
+    if p is None:
+        raise ValueError("di questa bolletta non è stato archiviato il PDF")
+    nome = p.name.split("_", 1)[1] if "_" in p.name else p.name     # senza l'impronta davanti
+    return p, nome
+
+
+# Il mattone M.D non importa dal modulo: è il modulo che dichiara i file che sa dare.
+from app.services import email_allegati_service as _allegati_posta  # noqa: E402
+
+_allegati_posta.registra_fonte(
+    "utenza", _pdf_di_bolletta,
+    "utenza:<id bolletta> — il PDF di una bolletta di Controllo Gestione › Utenze "
+    "(gli id: trgb_leggi su /controllo-gestione/utenze/bollette)",
+    modulo="controllo_gestione")
+
+
 # ─────────────────────────────────────────────────────────────────
 # Upload (fase 1 — preview, non scrive nelle tabelle)
 # ─────────────────────────────────────────────────────────────────

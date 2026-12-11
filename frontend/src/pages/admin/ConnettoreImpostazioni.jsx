@@ -1,4 +1,5 @@
-// @version: v1.0 — pannello «Connettore»: chi è collegato, accessi esterni (nuovo, modifica, revoca), registro delle chiamate (2026-12-11)
+// @version: v1.1 — autorizzazioni di Claude: «in uso» o «ferma da N giorni» e quando scade; Q: «nessuna chiamata dal…» al posto di «mai» (2026-12-11)
+// v1.0 — pannello «Connettore»: chi è collegato, accessi esterni (nuovo, modifica, revoca), registro delle chiamate (2026-12-11)
 // Modulo: platform (M.K). Impostazioni Sistema › Connettore, solo superadmin.
 // Decisione di Marco dell'11/12/2026: il pannello del connettore MCP sta dentro TRGB.
 // Backend: app/routers/connettore_router.py (/connettore/…). Doc: docs/connettore_accessi_esterni.md
@@ -30,6 +31,15 @@ function quando(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+// Da quanti giorni di calendario non viene usata: 0 = oggi, null = mai usata.
+function giorniFerma(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const mezzanotte = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  return Math.max(0, Math.round((mezzanotte(new Date()) - mezzanotte(d)) / 86400000));
 }
 
 function giorno(aaaammgg) {
@@ -105,20 +115,29 @@ export default function ConnettoreImpostazioni() {
       <div className={CARD}>
         <div className={`${ETICHETTA} mb-2`}>Chi è collegato</div>
         <div className="space-y-2">
-          {quadro.claude.map((x) => (
-            <div key={x.famiglia} className="border border-neutral-200 rounded-xl p-3 flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-neutral-800">Claude · {x.username}</span>
-                  <StatusBadge tone="neutral">Pieno</StatusBadge>
+          {quadro.claude.map((x) => {
+            const ferma = giorniFerma(x.ultimo_uso);
+            return (
+              <div key={x.famiglia} className="border border-neutral-200 rounded-xl p-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm font-semibold text-neutral-800">Claude · {x.username}</span>
+                    <StatusBadge tone="neutral">Pieno</StatusBadge>
+                    {ferma === 0 && <StatusBadge tone="success">In uso oggi</StatusBadge>}
+                    {ferma !== null && ferma > 0 && (
+                      <StatusBadge tone="warning">Ferma da {ferma} {ferma === 1 ? "giorno" : "giorni"}</StatusBadge>
+                    )}
+                    {ferma === null && <StatusBadge tone="warning">Mai usata</StatusBadge>}
+                  </div>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    {x.client} · dal {quando(x.dal)} · ultimo uso {quando(x.ultimo_uso)}
+                    {x.scade ? ` · se resta ferma si chiude da sola il ${quando(x.scade)}` : ""}
+                  </p>
                 </div>
-                <p className="text-xs text-neutral-500 mt-0.5">
-                  {x.client} · dal {quando(x.dal)} · ultimo uso {quando(x.ultimo_uso)}
-                </p>
+                <Btn variant="secondary" size="sm" onClick={() => revocaAutorizzazione(x)}>Revoca</Btn>
               </div>
-              <Btn variant="secondary" size="sm" onClick={() => revocaAutorizzazione(x)}>Revoca</Btn>
-            </div>
-          ))}
+            );
+          })}
           {quadro.q.configurato && (
             <div className="border border-neutral-200 rounded-xl p-3">
               <div className="flex items-center gap-2">
@@ -126,7 +145,11 @@ export default function ConnettoreImpostazioni() {
                 <StatusBadge tone="neutral">Pieno</StatusBadge>
               </div>
               <p className="text-xs text-neutral-500 mt-0.5">
-                Entra con la sua chiave · ultimo uso {quando(quadro.q.ultimo_uso)} · si chiude togliendo la chiave sul server
+                Entra con la sua chiave ·{" "}
+                {quadro.q.ultimo_uso
+                  ? `ultimo uso ${quando(quadro.q.ultimo_uso)}`
+                  : `nessuna chiamata${quadro.registro_dal ? ` dal ${quando(quadro.registro_dal)}, da quando c'è il registro` : ""}`}
+                {" "}· si chiude togliendo la chiave sul server
               </p>
             </div>
           )}

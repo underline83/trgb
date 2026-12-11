@@ -1,4 +1,7 @@
-# @version: v1.10 — stati degli scambi: POST /email/posta/{id}/stato, GET /email/posta con stato, da_riguardare, raggruppa (2026-12-03)
+# @version: v1.11 — allegati delle bozze (2026-12-11): POST /email/caricamento/{segreto} (link usa-e-getta, senza login),
+#   POST /email/bozze con `allegati` (riferimenti), POST /email/in/{id}/rispondi con `bozza_id` (i file della bozza partono
+#   con la risposta), limiti degli allegati in PUT impostazioni caselle
+# v1.10 — stati degli scambi: POST /email/posta/{id}/stato, GET /email/posta con stato, da_riguardare, raggruppa (2026-12-03)
 # v1.8 — tre tipi di casella (comune, personale, PEC) su POST /email/caselle/ (campo tipo); PEC solo per chi ha
 #   Clienti › «Posta · PEC»; DELETE /email/caselle/{id} (solo mai lette); POST /email/posta/{id}/gestita (2026-12-02)
 # v1.7 — caselle PERSONALI (2026-12-02): GET/POST /email/mie/ (ognuno la propria, sub clienti/posta_mia), campi
@@ -92,10 +95,11 @@ BOZZE E INVII (v1.4, 2026-11-20) — email_scrittura_service
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
-from app.services import email_caselle_service, email_in_service, email_scrittura_service, email_service
+from app.services import (email_allegati_service, email_caselle_service, email_in_service,
+                          email_scrittura_service, email_service)
 from app.services.auth_service import get_current_user, is_admin
 from app.services.permessi import ha_ruoli, ha_sotto_modulo, richiede_ruoli, richiede_sotto_modulo
 
@@ -180,7 +184,8 @@ def _vede(user: Dict[str, Any]) -> set:
 
 def _http(e: Exception) -> HTTPException:
     msg = str(e)
-    return HTTPException(status_code=404 if "(404)" in msg else 403 if "(403)" in msg else 400, detail=msg)
+    return HTTPException(status_code=404 if "(404)" in msg else 403 if "(403)" in msg else 410 if "(410)" in msg else 400,
+                         detail=msg)
 
 
 class StatoMailIn(BaseModel):
@@ -246,6 +251,7 @@ class RispostaIn(BaseModel):
     oggetto: Optional[str] = None      # vuoto = «RE: <oggetto>»
     cita: bool = True                  # in fondo la mail a cui si risponde, con «>»
     segna_gestita: bool = True
+    bozza_id: Optional[int] = None     # la bozza di Q da cui parte il testo: i SUOI allegati partono con la risposta
 
 
 @router.get("/in/{email_id}/bozza-risposta")
@@ -261,10 +267,17 @@ def rispondi_ep(email_id: int, payload: RispostaIn, user: Dict[str, Any] = Depen
     """Manda la risposta dalla casella del gestionale come risposta vera (stessa
     conversazione). Un errore SMTP non è un 500: torna ok=false ed è registrato."""
     try:
+        allegati = None
+        if payload.bozza_id:
+            b = email_scrittura_service.leggi_bozza(payload.bozza_id)
+            if not b or b["casella"] != "trgb" or b["rif_id"] != email_id or b["stato"] != "bozza":
+                raise ValueError("La bozza non è di questa mail")
+            allegati = email_allegati_service.per_invio(payload.bozza_id)
         res = email_in_service.rispondi(
             email_id, payload.testo, user["username"],
             a=payload.a if payload.a else None,
-            cc=payload.cc, oggetto=payload.oggetto, cita=payload.cita, segna_gestita=payload.segna_gestita)
+            cc=payload.cc, oggetto=payload.oggetto, cita=payload.cita, segna_gestita=payload.segna_gestita,
+            allegati=allegati)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if res is None:
@@ -305,6 +318,12 @@ class CaselleImpostazioniIn(BaseModel):
     max_per_giro: Optional[int] = None
     mittenti_massivi: Optional[str] = None
     segni_spam: Optional[List[str]] = None
+    # allegati delle bozze (2026-12-11)
+    allegato_max_mb: Optional[int] = None
+    allegati_totale_max_mb: Optional[int] = None
+    allegati_tipi: Optional[List[str]] = None
+    caricamento_minuti: Optional[int] = None
+    allegati_giorni: Optional[int] = None
 
 
 class CasellaIn(BaseModel):
@@ -514,6 +533,7 @@ class BozzaIn(BaseModel):
     cc: Optional[str] = None             # None = gli altri del thread; "" = nessuno
     oggetto: Optional[str] = None
     cita: bool = True
+    allegati: Optional[List[str]] = None  # riferimenti a file che TRGB ha già (utenza:12, pratica:3/40, bozza:7)
 
 
 @router.get("/bozze")
@@ -531,10 +551,30 @@ def bozza_crea_ep(payload: BozzaIn, user: Dict[str, Any] = Depends(_posta_o_mia)
     try:
         email_scrittura_service.verifica_accesso(_vede(user), _locale(user), rif_fonte=payload.rif_fonte,
                                                  rif_id=payload.rif_id, casella=payload.casella)
+        email_scrittura_service.verifica_riferimenti(_vede(user), _locale(user), payload.allegati)
         return email_scrittura_service.crea_bozza(
             payload.testo, user["username"], rif_fonte=payload.rif_fonte, rif_id=payload.rif_id,
             casella=payload.casella, a=payload.a if payload.a else None, cc=payload.cc, oggetto=payload.oggetto,
-            cita=payload.cita)
+            cita=payload.cita, allegati_rif=payload.allegati)
+    except email_scrittura_service.ErroreScrittura as e:
+        raise _http(e)
+
+
+@router.post("/caricamento/{segreto}")
+def caricamento_ep(segreto: str, file: List[UploadFile] = File(...)):
+    """Link di caricamento usa-e-getta (2026-12-11): aggiunge file a UNA bozza. Niente login:
+    il permesso è il segreto nell'indirizzo, creato da un admin dal connettore (posta_bozza /
+    posta_bozza_allega), che vale pochi minuti e per una bozza sola. Non legge e non manda niente.
+        curl -F "file=@uno.pdf" -F "file=@due.pdf" <indirizzo>
+    """
+    lim = email_allegati_service.limiti()
+    tetto = lim["un_file_mb"] * 1024 * 1024
+    letti = []
+    for f in file:
+        dati = f.file.read(tetto + 1)                   # un byte in più: basta a far dire «troppo grande»
+        letti.append((f.filename or "allegato", dati))
+    try:
+        return email_scrittura_service.carica_da_link(segreto, letti)
     except email_scrittura_service.ErroreScrittura as e:
         raise _http(e)
 

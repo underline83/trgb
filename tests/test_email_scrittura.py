@@ -24,6 +24,7 @@ RADICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, RADICE)
 TMP = tempfile.mkdtemp(prefix="trgb_email_scrittura_")
 TZ = ZoneInfo("Europe/Rome")
+os.environ["TRGB_UPLOADS_DIR"] = os.path.join(TMP, "up")     # gli allegati delle bozze, fuori dai file «email*»
 
 _ld = types.ModuleType("app.utils.locale_data")
 _ld.locale_data_path = lambda n: __import__("pathlib").Path(TMP) / n
@@ -50,7 +51,7 @@ class _Esito:
         self.ok, self.errore, self.message_id, self.eml = ok, errore, message_id, eml
 
 
-def _costruisci(to, subject, body="", cc=None, intestazioni=None, account=None):
+def _costruisci(to, subject, body="", cc=None, intestazioni=None, account=None, allegati=None):
     m = EmailMessage()
     m["From"] = (account or {}).get("from_addr", "trgb@tregobbi.it")
     m["To"] = ", ".join(to)
@@ -62,15 +63,18 @@ def _costruisci(to, subject, body="", cc=None, intestazioni=None, account=None):
         if v:
             m[k] = v
     m.set_content(body)
+    for nome, contenuto, mime in (allegati or []):
+        mt, _, st = mime.partition("/")
+        m.add_attachment(contenuto, maintype=mt, subtype=st, filename=nome)
     return m
 
 
 def _invia(to, subject, body="", allegati=None, cc=None, reply_to=None, intestazioni=None, account=None):
     INVII.append({"to": to, "subject": subject, "body": body, "cc": cc, "intestazioni": intestazioni or {},
-                  "account": account})
+                  "account": account, "allegati": [(n, len(c)) for n, c, _ in (allegati or [])]})
     if not ESITO["ok"]:
         return _Esito(False, "SMTPAuthenticationError: rifiutato")
-    m = _costruisci(to, subject, body, cc, intestazioni, account)
+    m = _costruisci(to, subject, body, cc, intestazioni, account, allegati)
     return _Esito(True, message_id=m["Message-ID"], eml=m.as_bytes())
 
 
@@ -93,6 +97,7 @@ app.services.notifiche_service = _ns
 
 from app.services import email_caselle_service as C     # noqa: E402
 from app.services import email_scrittura_service as W   # noqa: E402
+from app.services import email_allegati_service as A    # noqa: E402
 from app.models.email_db import init_email_db, get_email_conn  # noqa: E402
 
 
@@ -535,6 +540,190 @@ class TestCestina(Base):
         conn = get_email_conn()
         self.assertEqual(conn.execute("SELECT presente FROM email_posta WHERE id = 10").fetchone()[0], 1)
         conn.close()
+
+
+def nomi_allegati(raw):
+    return [p.get_filename() for p in msg(raw).iter_attachments()]
+
+
+def testo_di(raw):
+    return msg(raw).get_body(preferencelist=("plain",)).get_content()
+
+
+PDF = b"%PDF-1.4 bolletta " + b"x" * 2000
+
+
+class TestAllegati(Base):
+    def setUp(self):
+        super().setUp()
+        A._fonti.clear()
+
+    def test_bozza_con_file_si_apre_in_mail_coi_file_dentro(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("In allegato le bollette.", "Q", casella="info@tregobbi.it", a="fornitore@a2a.it",
+                         oggetto="Bollette", allegati_file=[("gen.pdf", PDF, "caricato"), ("feb.pdf", PDF, "caricato")],
+                         apri=s)
+        self.assertEqual([(a["nome"], a["kb"]) for a in b["allegati"]], [("gen.pdf", 2), ("feb.pdf", 2)])
+        raw = s.cartelle["INBOX.Drafts"][1][0]
+        self.assertEqual(nomi_allegati(raw), ["gen.pdf", "feb.pdf"])
+        self.assertIn("In allegato le bollette.", testo_di(raw))
+        self.assertEqual(W.bozze()[0]["allegati"][0]["nome"], "gen.pdf")
+
+    def test_invio_manda_gli_allegati_e_la_copia_in_inviata_li_ha(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("Ecco.", "Q", rif_fonte="casella", rif_id=10, allegati_file=[("a.pdf", PDF, "caricato")], apri=s)
+        r = W.invia_bozza(b["id"], "Q", apri=s)
+        self.assertTrue(r["ok"])
+        self.assertEqual(INVII[0]["allegati"], [("a.pdf", len(PDF))])
+        self.assertEqual(nomi_allegati(list(s.cartelle["INBOX.Sent"].values())[0][0]), ["a.pdf"])
+        self.assertEqual(r["bozza"]["allegati"][0]["nome"], "a.pdf")
+
+    def test_link_di_caricamento_riscrive_la_bozza_e_vale_una_volta(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("Testo.", "Q", rif_fonte="casella", rif_id=10, apri=s)
+        link = W.link_caricamento(b["id"], "Q")
+        r = W.carica_da_link(link["segreto"], [("uno.pdf", PDF), ("due.pdf", PDF)], apri=s)
+        self.assertEqual(r["aggiunti"], ["uno.pdf", "due.pdf"])
+        self.assertEqual(len(s.cartelle["INBOX.Drafts"]), 1)                       # una sola: quella coi file
+        raw = list(s.cartelle["INBOX.Drafts"].values())[0][0]
+        self.assertEqual(nomi_allegati(raw), ["uno.pdf", "due.pdf"])
+        self.assertEqual(msg(raw)["In-Reply-To"], "<laura@gmail.com>")             # resta agganciata
+        self.assertIn("> Confermo per 10 persone.", testo_di(raw))
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.carica_da_link(link["segreto"], [("tre.pdf", PDF)], apri=s)
+        self.assertIn("già usato", str(e.exception))
+        with self.assertRaises(W.ErroreScrittura):
+            W.carica_da_link("segreto-inventato", [("tre.pdf", PDF)], apri=s)
+        # dopo, l'invio e l'annullo trovano la bozza riscritta
+        self.assertTrue(W.annulla_bozza(b["id"], "Q", apri=s)["tolta_dalla_casella"])
+
+    def test_link_scaduto(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("Testo.", "Q", rif_fonte="casella", rif_id=10, apri=s)
+        link = W.link_caricamento(b["id"], "Q")
+        conn = get_email_conn()
+        conn.execute("UPDATE email_caricamenti SET scade_at = '2020-01-01 00:00:00'")
+        conn.commit()
+        conn.close()
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.carica_da_link(link["segreto"], [("a.pdf", PDF)], apri=s)
+        self.assertIn("scaduto", str(e.exception))
+
+    def test_file_rifiutato_non_consuma_il_link_e_non_tocca_la_bozza(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("Testo.", "Q", rif_fonte="casella", rif_id=10, apri=s)
+        link = W.link_caricamento(b["id"], "Q")
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.carica_da_link(link["segreto"], [("virus.exe", b"MZ")], apri=s)
+        self.assertIn("non ammesso", str(e.exception))
+        self.assertEqual(nomi_allegati(list(s.cartelle["INBOX.Drafts"].values())[0][0]), [])
+        self.assertTrue(W.carica_da_link(link["segreto"], [("ok.pdf", PDF)], apri=s)["ok"])
+
+    def test_limiti_dalla_configurazione(self):
+        s = ScrittoreFinto()
+        C.salva_impostazioni({"allegato_max_mb": 1, "allegati_totale_max_mb": 2, "allegati_tipi": "pdf, jpg"})
+        mezzo = b"x" * (800 * 1024)
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O",
+                         allegati_file=[("grande.pdf", b"x" * (1024 * 1024 + 1), "caricato")], apri=s)
+        self.assertIn("massimo per file è 1 MB", str(e.exception))
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O",
+                         allegati_file=[(f"{i}.pdf", mezzo, "caricato") for i in range(3)], apri=s)
+        self.assertIn("il massimo è 2 MB", str(e.exception))
+        with self.assertRaises(W.ErroreScrittura):
+            W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O",
+                         allegati_file=[("foglio.xlsx", b"x", "caricato")], apri=s)
+        self.assertEqual(s.cartelle["INBOX.Drafts"], {})                           # niente a metà
+        self.assertEqual(W.bozze(), [])
+        # il totale conta anche quelli che la bozza ha già
+        b = W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O",
+                         allegati_file=[("1.pdf", mezzo, "caricato"), ("2.pdf", mezzo, "caricato")], apri=s)
+        with self.assertRaises(W.ErroreScrittura):
+            W.aggiungi_allegati(b["id"], "Q", allegati_file=[("3.pdf", mezzo, "caricato")], apri=s)
+
+    def test_nuova_bozza_non_eredita_gli_allegati_ma_li_puo_riprendere(self):
+        s = ScrittoreFinto()
+        b1 = W.crea_bozza("Prima", "Q", rif_fonte="casella", rif_id=10, allegati_file=[("a.pdf", PDF, "caricato")], apri=s)
+        b2 = W.crea_bozza("Seconda", "Q", rif_fonte="casella", rif_id=10, apri=s)
+        self.assertEqual(b2["allegati"], [])
+        self.assertEqual(nomi_allegati(list(s.cartelle["INBOX.Drafts"].values())[0][0]), [])
+        b3 = W.crea_bozza("Terza", "Q", rif_fonte="casella", rif_id=10, allegati_rif=[f"bozza:{b1['id']}"], apri=s)
+        self.assertEqual([a["nome"] for a in b3["allegati"]], ["a.pdf"])
+        self.assertEqual(b3["allegati"][0]["origine"], f"bozza:{b1['id']}")
+        self.assertEqual(len(s.cartelle["INBOX.Drafts"]), 1)
+        self.assertEqual(nomi_allegati(list(s.cartelle["INBOX.Drafts"].values())[0][0]), ["a.pdf"])
+
+    def test_riferimento_a_un_file_di_un_modulo(self):
+        s = ScrittoreFinto()
+        f = os.path.join(TMP, "bolletta_archiviata.pdf")
+        with open(f, "wb") as h:
+            h.write(PDF)
+
+        def risolvi(resto):
+            if resto != "12":
+                raise ValueError("bolletta non trovata")
+            return f, "A2A gennaio.pdf"
+        A.registra_fonte("utenza", risolvi, "utenza:<id>")
+        b = W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O", allegati_rif=["utenza:12"], apri=s)
+        self.assertEqual([(a["nome"], a["origine"]) for a in b["allegati"]], [("A2A gennaio.pdf", "utenza:12")])
+        os.remove(f)                                                              # la bozza ha la SUA copia
+        self.assertEqual(A.per_invio(b["id"])[0][1], PDF)
+        for rif, pezzo in (("utenza:99", "bolletta non trovata"), ("fattura:1", "sconosciuta"), ("boh", "non valido")):
+            with self.assertRaises(W.ErroreScrittura) as e:
+                W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O", allegati_rif=[rif], apri=s)
+            self.assertIn(pezzo, str(e.exception))
+
+    def test_trgb_allegati_partono_con_la_risposta(self):
+        visti = {}
+        orig = W.base.rispondi
+
+        def finta(email_id, testo, utente, **k):
+            visti.update(k)
+            return {"ok": True, "errore": None, "risposta": {"message_id": "<r@tregobbi.it>"}, "mail": {}}
+        W.base.rispondi = finta
+        try:
+            b = W.crea_bozza("Ecco il menù.", "Q", rif_fonte="trgb", rif_id=5, allegati_file=[("menu.pdf", PDF, "caricato")])
+            self.assertEqual(b["allegati"][0]["nome"], "menu.pdf")
+            W.carica_da_link(W.link_caricamento(b["id"], "Q")["segreto"], [("foto.jpg", b"jpg")])
+            self.assertTrue(W.invia_bozza(b["id"], "Q")["ok"])
+        finally:
+            W.base.rispondi = orig
+        self.assertEqual([n for n, _, _ in visti["allegati"]], ["menu.pdf", "foto.jpg"])
+
+    def test_non_si_allega_a_una_bozza_chiusa_e_un_file_sparito_ferma_l_invio(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("T", "Q", rif_fonte="casella", rif_id=10, allegati_file=[("a.pdf", PDF, "caricato")], apri=s)
+        import shutil
+        shutil.rmtree(os.path.join(TMP, "up", "email_bozze", str(b["id"])))
+        with self.assertRaises(W.ErroreScrittura) as e:
+            W.invia_bozza(b["id"], "Q", apri=s)
+        self.assertIn("non c'è più", str(e.exception))
+        self.assertEqual(INVII, [])
+        W.annulla_bozza(b["id"], "Q", apri=s)
+        with self.assertRaises(W.ErroreScrittura):
+            W.aggiungi_allegati(b["id"], "Q", allegati_file=[("b.pdf", PDF, "caricato")], apri=s)
+        with self.assertRaises(W.ErroreScrittura):
+            W.link_caricamento(b["id"], "Q")
+
+    def test_pulizia_toglie_i_file_delle_bozze_chiuse_da_tempo(self):
+        s = ScrittoreFinto()
+        b = W.crea_bozza("T", "Q", rif_fonte="casella", rif_id=10, allegati_file=[("a.pdf", PDF, "caricato")], apri=s)
+        aperta = W.crea_bozza("T", "Q", casella="info@tregobbi.it", a="x@y.it", oggetto="O",
+                              allegati_file=[("b.pdf", PDF, "caricato")], apri=s)
+        W.annulla_bozza(b["id"], "Q", apri=s)
+        conn = get_email_conn()
+        conn.execute("UPDATE email_bozze SET creata_at = '2020-01-01 00:00:00'")
+        conn.commit()
+        conn.close()
+        self.assertEqual(A.ripulisci()["file_tolti"], 1)
+        self.assertFalse(A.elenco(b["id"])[0]["file_presente"])                   # il nome resta, il file no
+        self.assertEqual(A.per_invio(aperta["id"])[0][0], "b.pdf")                # una bozza aperta non si tocca
+
+    def test_nomi_ripuliti_e_doppioni(self):
+        p = A.prepara([("../../etc/passwd.pdf", PDF, "caricato"), ("C:\\cartella\\x.pdf", PDF, "caricato"),
+                       ("x.pdf", PDF, "caricato")])
+        self.assertEqual([a["nome"] for a in p], ["passwd.pdf", "x.pdf", "x (2).pdf"])
 
 
 if __name__ == "__main__":

@@ -283,6 +283,34 @@ def init_email_db(path=None) -> None:
                 at           TEXT
             )
         """)
+        # 2026-12-11 (mig 268): allegati delle bozze (email_allegati_service). Il file sta nella
+        # cartella degli upload del locale (email_bozze/<bozza>/), qui nome, tipo, peso e da dove viene.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS email_bozze_allegati (
+                id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                bozza_id    INTEGER NOT NULL,
+                nome        TEXT NOT NULL,
+                mime        TEXT NOT NULL,
+                dimensione  INTEGER NOT NULL,
+                percorso    TEXT,          -- relativo alla cartella email_bozze; NULL = file già ripulito
+                origine     TEXT,          -- caricato | pagina | pratica:… | utenza:… | bozza:…
+                aggiunto_da TEXT,
+                aggiunto_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_email_bozze_allegati ON email_bozze_allegati(bozza_id)")
+        # 2026-12-11 (mig 268): link di caricamento usa-e-getta. Del segreto si tiene solo l'impronta.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS email_caricamenti (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                impronta   TEXT NOT NULL UNIQUE,
+                bozza_id   INTEGER NOT NULL,
+                creato_da  TEXT,
+                creato_at  TEXT NOT NULL,
+                scade_at   TEXT NOT NULL,
+                usato_at   TEXT
+            )
+        """)
         if "idx_email_bozze_rif" not in {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}:
             conn.execute("CREATE INDEX idx_email_bozze_rif ON email_bozze(rif_fonte, rif_id, stato)")
         # 2026-11-20 (mig 240): da dove viene la data. Colonna libera (niente NOT NULL), solo se manca.

@@ -1,4 +1,7 @@
-# @version: v1.3 (2026-12-02) — caselle personali: verifica_accesso() (bozze, invii e cestino solo sulle caselle che
+# @version: v1.4 (2026-12-11) — ALLEGATI sulle bozze (email_allegati_service): crea_bozza(allegati_rif, allegati_file),
+#   aggiungi_allegati() che riscrive la bozza nella casella coi file dentro, invio e copia in Inviata con gli allegati,
+#   elenco allegati (nome, kb) in ogni risposta; pulizia dei file a ogni giro
+# v1.3 (2026-12-02) — caselle personali: verifica_accesso() (bozze, invii e cestino solo sulle caselle che
 #   chi chiede può vedere: email_caselle_service.consentite) e bozze(solo=…)
 # v1.2 (2026-11-21) — «🗑 Cestina» dalla Posta: cestina() sposta UNA mail di una casella nel suo Cestino
 #   (MOVE; senza MOVE: COPY + \Deleted), segnata letta. Mai la PEC, mai l'Inviata, mai trgb@ (Marco, 21/11)
@@ -54,6 +57,7 @@ from email import message_from_bytes, policy
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.models.email_db import get_email_conn, init_email_db
+from app.services import email_allegati_service as alleg
 from app.services import email_caselle_service as caselle
 from app.services import email_in_service as base
 
@@ -281,9 +285,25 @@ def _account(c: dict) -> dict:
 
 def _riga_bozza(r) -> dict:
     d = dict(r)
-    return {k: d.get(k) for k in ("id", "casella", "rif_fonte", "rif_id", "a", "cc", "oggetto", "testo", "cita",
-                                  "stato", "errore", "creata_da", "creata_at", "inviata_da", "inviata_at",
-                                  "cartella_bozze")}
+    out = {k: d.get(k) for k in ("id", "casella", "rif_fonte", "rif_id", "a", "cc", "oggetto", "testo", "cita",
+                                 "stato", "errore", "creata_da", "creata_at", "inviata_da", "inviata_at",
+                                 "cartella_bozze")}
+    out["allegati"] = alleg.elenco(d["id"]) if d.get("id") else []
+    return out
+
+
+def _allegati_pronti(allegati_rif, allegati_file, gia_bytes: int = 0, gia_nomi=None) -> List[dict]:
+    """Riferimenti (file che TRGB ha già) + file passati a mano → controllati, pronti da salvare."""
+    try:
+        grezzi = alleg.da_riferimenti(list(allegati_rif or []))
+        grezzi += [(n, c, o) for n, c, o in (allegati_file or [])]
+        return alleg.prepara(grezzi, gia_bytes, gia_nomi) if grezzi else []
+    except alleg.ErroreAllegato as e:
+        raise ErroreScrittura(str(e)) from None
+
+
+def _per_messaggio(pronti: List[dict]) -> List[Tuple[str, bytes, str]]:
+    return [(a["nome"], a["contenuto"], a["mime"]) for a in pronti]
 
 
 def leggi_bozza(bozza_id: int) -> Optional[dict]:
@@ -325,6 +345,15 @@ def verifica_accesso(solo: Optional[set], vede_trgb: bool = True, bozza_id: Opti
         c = caselle.trova(casella)
         if c and not _ok(c["id"]):
             raise ErroreScrittura(f"Casella «{casella}» non trovata tra quelle che puoi usare (403)")
+
+
+def verifica_riferimenti(solo: Optional[set], vede_trgb: bool = True, rif: Optional[List[str]] = None) -> None:
+    """Gli allegati presi da un'altra bozza («bozza:<id>») solo se quella bozza è di una casella
+    che chi chiede può vedere. Le altre fonti le controlla chi chiama (ruoli del modulo)."""
+    for r in rif or []:
+        fonte, _, resto = (r or "").partition(":")
+        if fonte.strip().lower() == "bozza" and resto.strip().isdigit():
+            verifica_accesso(solo, vede_trgb, bozza_id=int(resto.strip()))
 
 
 def bozze(stato: Optional[str] = "bozza", rif_fonte: Optional[str] = None, rif_id: Optional[int] = None,
@@ -399,14 +428,19 @@ def _sostituisci_precedenti(conn, rif_fonte: Optional[str], rif_id: Optional[int
 
 def crea_bozza(testo: str, utente: str, rif_fonte: Optional[str] = None, rif_id: Optional[int] = None,
                casella: Optional[str] = None, a=None, cc=None, oggetto: Optional[str] = None, cita: bool = True,
-               apri: Optional[Any] = None) -> dict:
+               apri: Optional[Any] = None, allegati_rif: Optional[List[str]] = None,
+               allegati_file: Optional[List[Tuple[str, bytes, str]]] = None) -> dict:
     """Prepara una mail. Risposta (rif_fonte + rif_id) o nuova (casella + a + oggetto). Per le
-    caselle in Mail la mette nelle Bozze; per trgb@ resta in TRGB (pagina Posta, «Rispondi»)."""
+    caselle in Mail la mette nelle Bozze; per trgb@ resta in TRGB (pagina Posta, «Rispondi»).
+    Allegati: `allegati_rif` = riferimenti a file che TRGB ha già («utenza:12», «bozza:7»…),
+    `allegati_file` = [(nome, contenuto, origine)]. La bozza nuova ha SOLO questi: quelli della
+    bozza che sostituisce non si ereditano (per tenerli: «bozza:<id>»)."""
     if not (testo or "").strip():
         raise ErroreScrittura("Testo vuoto")
     if rif_fonte not in (None, "casella", "trgb"):
         raise ErroreScrittura("rif_fonte: casella o trgb")
     init_email_db()
+    pronti = _allegati_pronti(allegati_rif, allegati_file)     # prima di scrivere qualunque cosa
     ora = caselle.adesso()
     if rif_fonte == "trgb":
         b = base.bozza_risposta(int(rif_id or 0))
@@ -428,6 +462,7 @@ def crea_bozza(testo: str, utente: str, rif_fonte: Optional[str] = None, rif_id:
             conn.commit()
         finally:
             conn.close()
+        alleg.salva(bid, pronti, utente)
         out = _riga_bozza(leggi_bozza(bid))
         out["dove"] = "pagina Posta di TRGB: aprendo la mail, «Rispondi» è già compilato"
         return out
@@ -464,7 +499,9 @@ def crea_bozza(testo: str, utente: str, rif_fonte: Optional[str] = None, rif_id:
             info["in_reply_to"], info["riferimenti"] = _maiuscole(cas, info.get("cartella"), info["in_reply_to"],
                                                                   info["riferimenti"])
             intest = {"In-Reply-To": info["in_reply_to"], "References": info["riferimenti"]} if info["in_reply_to"] else {}
-            msg = email_service.costruisci_messaggio(dest_a, ogg, corpo, dest_cc, intest, _account(c))
+            msg = (email_service.costruisci_messaggio(dest_a, ogg, corpo, dest_cc, intest, _account(c),
+                                                      allegati=_per_messaggio(pronti))
+                   if pronti else email_service.costruisci_messaggio(dest_a, ogg, corpo, dest_cc, intest, _account(c)))
             uid = cas.aggiungi(cartella, msg.as_bytes(), "(\\Draft \\Seen)")
     except ErroreScrittura:
         raise
@@ -485,12 +522,103 @@ def crea_bozza(testo: str, utente: str, rif_fonte: Optional[str] = None, rif_id:
         conn.commit()
     finally:
         conn.close()
+    alleg.salva(bid, pronti, utente)
     for v in vecchie:
         _togli_dalle_bozze(v, apri)
     out = _riga_bozza(leggi_bozza(bid))
     out["dove"] = f"Bozze di {c['indirizzo']} ({cartella}): si apre in Mail"
     out["puo_inviare"] = c["puo_inviare"]
     return out
+
+
+def _corpo(b: dict) -> str:
+    """Testo + citazione della mail a cui risponde, come sta nella casella e come parte."""
+    corpo = b["testo"]
+    if b["cita"] and b["rif_fonte"] == "casella" and b["rif_id"]:
+        try:
+            cit = _dalla_casella(b["rif_id"], b["casella"])["citazione"]
+            corpo = corpo + ("\n\n" + cit if cit else "")
+        except ErroreScrittura:
+            pass
+    return corpo
+
+
+def aggiungi_allegati(bozza_id: int, utente: str, allegati_rif: Optional[List[str]] = None,
+                      allegati_file: Optional[List[Tuple[str, bytes, str]]] = None, apri: Optional[Any] = None) -> dict:
+    """Aggiunge file a una bozza ancora da mandare (link di caricamento, riferimenti). Per le
+    caselle in Mail la bozza si RISCRIVE nelle Bozze coi file dentro (quella di prima si toglie):
+    una bozza IMAP non si modifica, si sostituisce. Se la casella non risponde non cambia niente."""
+    b = leggi_bozza(bozza_id)
+    if not b:
+        raise ErroreScrittura(f"Bozza {bozza_id} non trovata (404)")
+    if b["stato"] != "bozza":
+        raise ErroreScrittura(f"La bozza {bozza_id} è già «{b['stato']}»: non si aggiungono allegati")
+    gia_bytes, gia_nomi = alleg.peso(bozza_id)
+    pronti = _allegati_pronti(allegati_rif, allegati_file, gia_bytes, gia_nomi)
+    if not pronti:
+        raise ErroreScrittura("Nessun file da allegare")
+    if b["casella"] != "trgb":
+        from app.services import email_service
+        c = _casella(b["casella"])
+        pw = caselle._password(c)
+        try:
+            tutti = alleg.per_invio(bozza_id) + _per_messaggio(pronti)
+        except alleg.ErroreAllegato as e:
+            raise ErroreScrittura(str(e)) from None
+        intest = {"In-Reply-To": b["in_reply_to"], "References": b["riferimenti"]} if b["in_reply_to"] else {}
+        try:
+            with (apri or _apri_scrittore)(c, pw) as cas:
+                cartella = b["cartella_bozze"] or c.get("cartella_bozze") or caselle.trova_bozze(cas.elenco_cartelle())
+                if not cartella:
+                    raise ErroreScrittura(f"Nella casella {c['indirizzo']} non trovo la cartella Bozze")
+                msg = email_service.costruisci_messaggio(_lista(b["a"]), b["oggetto"], _corpo(b), _lista(b["cc"]),
+                                                         intest, _account(c), allegati=tutti)
+                uid = cas.aggiungi(cartella, msg.as_bytes(), "(\\Draft \\Seen)")
+                if b["cartella_bozze"] and b["message_id"]:
+                    cestino = (caselle.trova_cartelle(cas.elenco_cartelle()).get("cestino") or [None])[0]
+                    if not cas.togli_bozza(b["cartella_bozze"], b["message_id"], cestino):
+                        logger.info("Bozza %s: la versione senza allegati non è stata tolta subito", bozza_id)
+        except ErroreScrittura:
+            raise
+        except Exception as e:                          # noqa: BLE001
+            err = f"{type(e).__name__}: {e}"
+            raise ErroreScrittura(f"Bozza non riscritta nella casella: {err.replace(pw, '***') if pw else err}"[:500])
+        conn = get_email_conn()
+        try:
+            conn.execute("UPDATE email_bozze SET message_id = ?, cartella_bozze = ?, uid_bozza = ? WHERE id = ?",
+                         (msg["Message-ID"], cartella, uid, int(bozza_id)))
+            conn.commit()
+        finally:
+            conn.close()
+    alleg.salva(bozza_id, pronti, utente)
+    out = _riga_bozza(leggi_bozza(bozza_id))
+    out["aggiunti"] = [a["nome"] for a in pronti]
+    return out
+
+
+def link_caricamento(bozza_id: int, utente: str) -> dict:
+    """Un link usa-e-getta per caricare file su QUELLA bozza (ancora da mandare)."""
+    b = leggi_bozza(bozza_id)
+    if not b:
+        raise ErroreScrittura(f"Bozza {bozza_id} non trovata (404)")
+    if b["stato"] != "bozza":
+        raise ErroreScrittura(f"La bozza {bozza_id} è già «{b['stato']}»")
+    return alleg.crea_caricamento(bozza_id, utente)
+
+
+def carica_da_link(segreto: str, file: List[Tuple[str, bytes]], apri: Optional[Any] = None) -> dict:
+    """Il caricamento fatto col link: aggiunge i file alla sua bozza e consuma il link (solo se
+    riesce: un file rifiutato si può correggere e riprovare finché il link non scade)."""
+    try:
+        car = alleg.leggi_caricamento(segreto)
+    except alleg.ErroreAllegato as e:
+        raise ErroreScrittura(str(e)) from None
+    if not file:
+        raise ErroreScrittura("Nessun file nella richiesta")
+    out = aggiungi_allegati(car["bozza_id"], car["creato_da"] or "caricamento",
+                            allegati_file=[(n, c, "caricato") for n, c in file], apri=apri)
+    alleg.consuma_caricamento(car["id"])
+    return {"ok": True, "bozza_id": out["id"], "aggiunti": out["aggiunti"], "allegati": out["allegati"]}
 
 
 def _togli_dalle_bozze(b: dict, apri=None) -> bool:
@@ -537,10 +665,14 @@ def invia_bozza(bozza_id: int, utente: str, apri=None) -> dict:
     if b["stato"] != "bozza":
         raise ErroreScrittura(f"La bozza {bozza_id} è già «{b['stato']}»: non si manda due volte")
     ora = caselle.adesso()
+    try:
+        allegati = alleg.per_invio(bozza_id)            # se un file manca non parte: mai meno allegati di quelli visti
+    except alleg.ErroreAllegato as e:
+        raise ErroreScrittura(str(e)) from None
 
     if b["casella"] == "trgb":
         res = base.rispondi(b["rif_id"], b["testo"], utente, a=b["a"], cc=b["cc"] or "", oggetto=b["oggetto"],
-                            cita=bool(b["cita"]))
+                            cita=bool(b["cita"]), **({"allegati": allegati} if allegati else {}))
         if res is None:
             raise ErroreScrittura("La mail a cui risponde non c'è più (404)")
         _chiudi(bozza_id, res["ok"], res.get("errore"), utente, ora, (res.get("risposta") or {}).get("message_id"))
@@ -552,12 +684,7 @@ def invia_bozza(bozza_id: int, utente: str, apri=None) -> dict:
         raise ErroreScrittura(f"Da {c['indirizzo']} TRGB non manda: la bozza è nella casella, la manda Marco"
                               + (" (PEC: valore legale)" if c["pec"] else ""))
     from app.services import email_service
-    corpo = b["testo"]
-    if b["cita"] and b["rif_fonte"] == "casella" and b["rif_id"]:
-        try:
-            corpo = corpo + "\n\n" + _dalla_casella(b["rif_id"], b["casella"])["citazione"]
-        except ErroreScrittura:
-            pass
+    corpo = _corpo(b)
     irt, refs = b["in_reply_to"], b["riferimenti"]
     pw = caselle._password(c)
     o = _originale(b["rif_id"]) if b["rif_fonte"] == "casella" else None
@@ -570,7 +697,8 @@ def invia_bozza(bozza_id: int, utente: str, apri=None) -> dict:
             logger.warning("Bozza %s: Message-ID originali non riletti", bozza_id)
     intest = {"In-Reply-To": irt, "References": refs} if irt else None
     esito = email_service.invia_email(to=_lista(b["a"]), subject=b["oggetto"], body=corpo, cc=_lista(b["cc"]) or None,
-                                      intestazioni=intest, account=_account(c))
+                                      intestazioni=intest, account=_account(c),
+                                      **({"allegati": allegati} if allegati else {}))
     nota = None
     if esito.ok:
         # copia nell'Inviata (l'SMTP non la mette), via la bozza, \\Answered sull'originale
@@ -634,6 +762,7 @@ def ripulisci(apri=None, giorni: int = GIORNI_PULIZIA) -> Dict[str, int]:
     per quelle inviate mette \\Answered sulla mail originale se il server non l'ha ancora.
     Non solleva: una casella che non risponde si riprova al giro dopo."""
     init_email_db()
+    alleg.ripulisci()                                   # file delle bozze chiuse da tempo, link scaduti
     conn = get_email_conn()
     try:
         righe = [dict(r) for r in conn.execute(

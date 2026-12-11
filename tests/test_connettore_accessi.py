@@ -192,6 +192,9 @@ class TestAccessi(unittest.TestCase):
         self.assertEqual(riep[("Agente di prova", "marco")]["chiamate"], 2)
         self.assertEqual(riep[("Agente di prova", "marco")]["negate"], 1)
         self.assertEqual(riep[(None, "Q")]["scritture"], 1)
+        self.assertEqual([r["chi"] for r in accessi.riepilogo(chi="q")], ["Q"])       # segue i filtri
+        self.assertEqual(len(accessi.riepilogo(accesso_id=a["id"])), 1)
+        self.assertIsNotNone(accessi.registro_dal())
 
 
 @unittest.skipUnless(CON_MCP, "mancano mcp o fastapi: si provano solo gli accessi")
@@ -604,6 +607,8 @@ class TestPannello(unittest.TestCase):
         accessi.registra("pratica_passo", "pratiche", "Q", None, "ok", 9, {"id": 1}, scrive=True)
         q = self.http.get("/connettore/").json()
         self.assertEqual([x["famiglia"] for x in q["claude"]], ["fam0"])
+        self.assertTrue(q["claude"][0]["scade"].startswith("20"))                 # quando si chiude da sola
+        self.assertIsNotNone(q["registro_dal"])
         self.assertEqual(q["accessi"][0]["autorizzazioni_aperte"], 1)
         self.assertIsNotNone(q["q"]["ultimo_uso"])
         reg = self.http.get("/connettore/registro/", params={"accesso_id": a["id"]}).json()

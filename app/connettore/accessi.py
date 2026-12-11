@@ -1,4 +1,5 @@
-# @version: v1.1 (2026-12-11) — autorizzazioni() e revoca_autorizzazione() per il pannello «Connettore» delle Impostazioni
+# @version: v1.2 (2026-12-11) — autorizzazioni() dice quando scade ognuna; registro_dal(); riepilogo() segue anche i filtri accesso e utente
+# v1.1 (2026-12-11) — autorizzazioni() e revoca_autorizzazione() per il pannello «Connettore» delle Impostazioni
 # v1.0 (2026-12-11) — accessi esterni (nome, livello, aree, indirizzi di ritorno, scadenza, revoca) e registro delle chiamate
 # -*- coding: utf-8 -*-
 """
@@ -328,7 +329,8 @@ def autorizzazioni(tutte: bool = False) -> list[dict]:
         righe = c.execute("""
             SELECT t.famiglia, t.username, COALESCE(k.nome, t.client_id) AS client,
                    MIN(t.creato_il) AS dal, MAX(t.usato_il) AS ultimo_uso, MAX(t.accesso_id) AS accesso_id,
-                   SUM(t.revocato_il IS NULL AND t.tipo = 'rinnovo' AND t.scade > ?) AS aperta
+                   SUM(t.revocato_il IS NULL AND t.tipo = 'rinnovo' AND t.scade > ?) AS aperta,
+                   MAX(CASE WHEN t.revocato_il IS NULL AND t.tipo = 'rinnovo' THEN t.scade END) AS scade_ts
             FROM connettore_oauth_token t
             LEFT JOIN connettore_oauth_clienti k ON k.client_id = t.client_id
             GROUP BY t.famiglia ORDER BY dal DESC""", (int(time.time()),)).fetchall()
@@ -338,6 +340,9 @@ def autorizzazioni(tutte: bool = False) -> list[dict]:
     for r in righe:
         d = dict(r)
         d["aperta"] = bool(d["aperta"])
+        # se nessuno la usa più, si chiude da sola quando scade l'ultimo rinnovo
+        ts = d.pop("scade_ts")
+        d["scade"] = datetime.fromtimestamp(ts).astimezone().isoformat(timespec="seconds") if ts else None
         if tutte or d["aperta"]:
             out.append(d)
     return out
@@ -365,6 +370,16 @@ def ultimo_uso(chi: str) -> Optional[str]:
     c = get_connettore_conn()
     try:
         r = c.execute("SELECT MAX(quando) FROM connettore_registro WHERE chi = ?", (chi,)).fetchone()
+    finally:
+        c.close()
+    return r[0] if r else None
+
+
+def registro_dal() -> Optional[str]:
+    """Da quando c'è il registro: la prima chiamata segnata (None se è ancora vuoto)."""
+    c = get_connettore_conn()
+    try:
+        r = c.execute("SELECT MIN(quando) FROM connettore_registro").fetchone()
     finally:
         c.close()
     return r[0] if r else None
@@ -468,10 +483,11 @@ def registro(giorni: Optional[int] = 7, accesso_id: Optional[int] = None, solo_e
     return {"quante": quante, "mostrate": len(out), "chiamate": out}
 
 
-def riepilogo(giorni: Optional[int] = 7, solo_esterni: bool = False) -> list[dict]:
+def riepilogo(giorni: Optional[int] = 7, solo_esterni: bool = False, accesso_id: Optional[int] = None,
+              chi: Optional[str] = None) -> list[dict]:
     """Chi ha fatto quanto: per ogni voce (accesso esterno, oppure Claude/Q col nome
     dell'utente) le chiamate, quante scritture, errori, negate e l'ultima."""
-    dove, valori = _dove(giorni, None, solo_esterni, None, None, None, False)
+    dove, valori = _dove(giorni, accesso_id, solo_esterni, chi, None, None, False)
     c = get_connettore_conn()
     try:
         righe = c.execute(f"""SELECT accesso_id, accesso_nome, chi, COUNT(*) AS chiamate,

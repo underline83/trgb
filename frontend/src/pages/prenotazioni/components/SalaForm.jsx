@@ -1,4 +1,4 @@
-// @version: v1.1 — numeri e nomi dei tavoli più grandi, sale a pastiglie senza barra di scorrimento (2026-11-28); v1.0 — la sala dentro il form «Nuova prenotazione»: i tavoli all'ora e per le persone scelte, il tavolo si sceglie toccandolo (2026-11-28)
+// @version: v1.2 — stessa sala di Servizio: una tavolata (tavoli uniti dalla mappa del turno, o da una prenotazione che c'è a quell'ora) è un pezzo solo, non più i suoi tavoli uno per uno sotto quelli spostati (2026-12-11); v1.1 — numeri e nomi dei tavoli più grandi, sale a pastiglie senza barra di scorrimento (2026-11-28); v1.0 — la sala dentro il form «Nuova prenotazione»: i tavoli all'ora e per le persone scelte, il tavolo si sceglie toccandolo (2026-11-28)
 // Modulo: prenotazioni
 // Legge quello che legge la vista Servizio: /prenotazioni/tavoli/mappa/{data}/{turno} (disegno) e
 // /prenotazioni/planning/{data} (chi c'è); gli intervalli arrivano dal form (carico.intervalli).
@@ -27,24 +27,36 @@ export default function SalaForm({ data, turno, ora, pax, durataMin, carico, esc
 
   // Chi tiene ogni tavolo nell'intervallo della prenotazione che sto scrivendo
   const fuori = gruppo("fuori");
-  const occupati = useMemo(() => {
+  const presenti = useMemo(() => {
     const da = minuti(ora);
-    const out = {};
+    const out = [];
     if (da == null) return out;
     const a = da + (Number(durataMin) || carico?.durata_regola || 1);
     for (const p of righe) {
       if (fuori.includes(p.stato) || p.stato === "WAITLIST" || p.stato === "LEFT" || p.id === escludiId) continue;
       const iv = (carico?.intervalli || {})[String(p.id)];
       if (!iv || !(iv[0] < a && da < iv[1])) continue;
-      for (const n of nomiTavolo(p.tavolo)) if (!out[n]) out[n] = p;
+      out.push(p);
     }
     return out;
   }, [righe, ora, durataMin, carico, escludiId, fuori.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const occupati = useMemo(() => {
+    const out = {};
+    for (const p of presenti) for (const n of nomiTavolo(p.tavolo)) if (!out[n]) out[n] = p;
+    return out;
+  }, [presenti]);
 
   if (!mappa) return <div className="text-sm text-neutral-500 py-6 text-center">Carico la sala…</div>;
 
-  // I tavoli uno per uno: qui si sceglie, e un'unione si fa toccandone due
-  const tutti = (mappa.tavoli || []).flatMap((t) => (t.pezzi?.length ? t.pezzi : [t]));
+  // La sala com'è in Servizio a quell'ora (Marco 2026-12-11: «o allinei, o non cambi mai»): una tavolata unita
+  // dalla mappa del turno è un pezzo solo; quella di una prenotazione lo è se lei c'è mentre c'è la mia,
+  // altrimenti i suoi tavoli sono ancora singoli e si scelgono uno per uno (un'unione si fa toccandone due)
+  const insieme = (nomi) => [...nomi].sort().join("+");
+  const tutti = (mappa.tavoli || []).flatMap((t) => {
+    if (!t.pezzi?.length || t.legato === "unione") return [t];
+    const k = insieme(t.membri_nomi);
+    return presenti.some((p) => insieme(nomiTavolo(p.tavolo)) === k) ? [t] : t.pezzi;
+  });
   const sale = mappa.sale?.length ? mappa.sale : [...new Set(tutti.map((t) => t.zona || "sala"))];
   const aperte = Object.fromEntries((mappa.sale_stato || []).map((x) => [x.zona, !!x.aperta]));
   const salaAttiva = sala && sale.includes(sala) ? sala : (sale.find((s) => aperte[s]) || sale[0]);
@@ -76,19 +88,21 @@ export default function SalaForm({ data, turno, ora, pax, durataMin, carico, esc
         <svg viewBox={riquadro} className="w-full h-auto max-h-[52vh]" role="group" aria-label={`Sala ${salaAttiva}`}>
           {elementi.map((e) => <FormaElemento key={`e${e.id}`} e={e} />)}
           {tavoli.map((t) => {
-            const scelto = scelti.includes(t.nome);
-            const chi = occupati[t.nome];
-            const bloccato = t.stato_tavolo === "BLOCCATO";
+            const nomi = t.membri_nomi?.length ? t.membri_nomi : [t.nome];   // una tavolata vale per tutti i suoi tavoli
+            const scelto = nomi.every((n) => scelti.includes(n));
+            const chi = nomi.map((n) => occupati[n]).find(Boolean);
+            const bloccato = t.membri ? !!t.blocco : t.stato_tavolo === "BLOCCATO";
+            const proposto = nomi.every((n) => proposti.has(n));
             const fermo = (chi || bloccato) && !scelto;
-            const adatto = !fermo && (proposti.has(t.nome) || (t.posti_max || 0) >= pax);
+            const adatto = !fermo && (proposto || (t.posti_max || 0) >= pax);
             const stile = scelto ? { fill: "#312e81", stroke: "#312e81", strokeWidth: 2 }
               : fermo ? { fill: "#e5e5e5", stroke: "#a3a3a3", strokeWidth: 1 }
-              : adatto ? { fill: proposti.has(t.nome) ? "#ecfdf5" : "#ffffff", stroke: "#047857", strokeWidth: 2.5 }
+              : adatto ? { fill: proposto ? "#ecfdf5" : "#ffffff", stroke: "#047857", strokeWidth: 2.5 }
               : { fill: "#ffffff", stroke: "#737373", strokeWidth: 1.5, dash: "5 4" };
             const testo = scelto ? "#ffffff" : fermo ? "#525252" : adatto ? "#065f46" : "#404040";
-            const sotto = scelto ? "scelto" : bloccato ? "bloccato" : chi ? (chi.cognome || chi.nome || "occupato") : adatto ? (proposti.has(t.nome) ? "proposto" : `fino a ${t.posti_max}`) : `da ${t.posti_max || "?"}`;
+            const sotto = scelto ? "scelto" : bloccato ? "bloccato" : chi ? (chi.cognome || chi.nome || "occupato") : adatto ? (proposto ? "proposto" : `fino a ${t.posti_max}`) : `da ${t.posti_max || "?"}`;
             const cx = t.posizione_x + t.larghezza / 2, cy = t.posizione_y + t.altezza / 2;
-            const tocca = () => { if (!fermo) onToggle(t.nome); };
+            const tocca = () => { if (!fermo) onToggle(nomi.length > 1 ? nomi : t.nome); };
             return (
               <g key={t.id} role="button" tabIndex={fermo ? -1 : 0} aria-disabled={fermo} aria-pressed={scelto}
                 aria-label={`Tavolo ${t.nome}, ${sotto}`} onClick={tocca}

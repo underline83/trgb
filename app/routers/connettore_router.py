@@ -1,4 +1,5 @@
-# @version: v1.0 (2026-12-11) — pannello «Connettore» delle Impostazioni: chi è collegato, accessi esterni, registro
+# @version: v1.1 (2026-12-11) — quadro: scadenza di ogni autorizzazione e «registro_dal»; il riepilogo del registro segue accesso e utente
+# v1.0 (2026-12-11) — pannello «Connettore» delle Impostazioni: chi è collegato, accessi esterni, registro
 # -*- coding: utf-8 -*-
 """
 Router del pannello «Connettore» — TRGB Gestionale. Modulo: platform (M.K).
@@ -89,6 +90,7 @@ def quadro(current_user: Dict[str, Any] = Depends(_SUPERADMIN)):
         "accessi": accessi.elenco(tutti=True),
         "claude": [a for a in aperte if a["accesso_id"] is None],
         "q": {"configurato": _q_configurato(), "ultimo_uso": accessi.ultimo_uso("Q")},
+        "registro_dal": accessi.registro_dal(),
         "aree": accessi.AREE,
         "mai_agli_esterni": accessi.RISERVATE,
         "livelli": accessi.LIVELLI,
@@ -141,4 +143,4 @@ def registro(
     nello stesso periodo."""
     r = accessi.registro(giorni=giorni, accesso_id=accesso_id, solo_esterni=solo_esterni, chi=chi,
                          strumento=strumento, esito=esito, solo_scritture=solo_scritture, limite=limite)
-    return {"riepilogo": accessi.riepilogo(giorni, solo_esterni=solo_esterni or bool(accesso_id)), **r}
+    return {"riepilogo": accessi.riepilogo(giorni, solo_esterni=solo_esterni, accesso_id=accesso_id, chi=chi), **r}
