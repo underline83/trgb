@@ -211,6 +211,7 @@ Spec: [`spec_vini_multifornitore.md`](spec_vini_multifornitore.md). Decisioni Ma
 | A.4 | Carichi automatici vini da fatture XML | M | MEDIA | Cross modulo (V.10) |
 | **A.5** | **Proforme — implementazione 6 fasi (`spec_proforme.md` v0.1)** | **M-L** | **⏸ IN PAUSA** | Decisione Marco 2026-05-07. Spec pronta da apr 13 |
 | A.6 | Auto-pagamento proforma (riconciliazione one-click) | S | ⏸ IN PAUSA | Dipende da A.5 |
+| A.7 | Sconto merce fuori dal totale da pagare | S | ✅ FATTO 2026-12-11 (da pushare) | Caso Salvano 2167 (149,01 € pagati in più). Righe `SC` + `N1` dell'XML tolte da `totale_fattura` e `imponibile_totale`, `fe_fatture.sconto_merce` (mig 269), sync FIC + import XML, riga nel dettaglio fattura. Aperto: riga omaggio nelle statistiche per riga e nel costo unitario |
 
 **Bug/debt:**
 - A-DEBT1 — Campo `escluso` vs `escluso_acquisti` ambiguo (regola [CLAUDE.md](../CLAUDE.md) fragile)

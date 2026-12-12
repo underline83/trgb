@@ -1,4 +1,5 @@
-# @version: v1.2-zip-support
+# @version: v1.3-sconto-merce (2026-12-11) — merce a titolo di sconto fuori dal totale da pagare (mig 269)
+# v1.2-zip-support
 # -*- coding: utf-8 -*-
 """
 Router per importazione fatture elettroniche XML (uso statistico / controllo acquisti).
@@ -412,6 +413,21 @@ def _process_single_xml(
     pag_info = _extract_dati_pagamento(root)
     totale_fattura = _to_float(totale_str)
 
+    # Sconto merce (2026-12-11, mig 269): le righe SC + N1 stanno nel totale del
+    # documento ma non vanno pagate. totale_fattura va in archivio al netto;
+    # totale_documento resta quello dell'XML e serve ai confronti con FIC.
+    totale_documento = totale_fattura
+    sconto_merce = 0.0
+    try:
+        from app.utils.fatturapa_parser import parse_fatturapa, sconto_merce_applicabile
+        sconto_merce = sconto_merce_applicabile(parse_fatturapa(content))
+    except Exception:
+        sconto_merce = 0.0
+    if sconto_merce and totale_fattura is not None and sconto_merce < totale_fattura:
+        totale_fattura = round(totale_fattura - sconto_merce, 2)
+    else:
+        sconto_merce = 0.0
+
     now = datetime.datetime.now().isoformat(sep=" ", timespec="seconds")
 
     # ── Deduplica cross-fonte: se la fattura esiste già da FIC, aggiorna con hash XML ──
@@ -440,10 +456,10 @@ def _process_single_xml(
                 SELECT id FROM fe_fatture
                 WHERE fornitore_piva = ?
                   AND data_fattura = ?
-                  AND ABS(totale_fattura - ?) < 0.02
+                  AND ABS(totale_fattura + COALESCE(sconto_merce, 0) - ?) < 0.02
                   AND COALESCE(fonte, 'xml') = 'fic'
                 """,
-                (fornitore_piva, data_fattura_str, totale_fattura),
+                (fornitore_piva, data_fattura_str, totale_documento),
             )
             fic_existing = cur.fetchone()
 
@@ -487,6 +503,8 @@ def _process_single_xml(
             if totale_fattura is not None:
                 update_fields.append("totale_fattura = ?")
                 update_params.append(totale_fattura)
+                update_fields.append("sconto_merce = ?")
+                update_params.append(sconto_merce)
 
             # Anagrafica fornitore da XML
             if forn_info["cf"]:
@@ -592,9 +610,9 @@ def _process_single_xml(
             fornitore_cf, fornitore_indirizzo, fornitore_cap,
             fornitore_citta, fornitore_provincia, fornitore_nazione,
             condizioni_pagamento, modalita_pagamento,
-            data_scadenza, importo_pagamento
+            data_scadenza, importo_pagamento, sconto_merce
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'xml', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'xml', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             fornitore_nome or "Sconosciuto",
@@ -620,6 +638,7 @@ def _process_single_xml(
             pag_info["modalita_pagamento"],
             pag_info["data_scadenza"],
             pag_info["importo_pagamento"],
+            sconto_merce,
         ),
     )
     fattura_id = cur.lastrowid
@@ -765,7 +784,8 @@ def merge_duplicati():
 
     # Step 1: prendi tutte le fatture FIC
     cur.execute("""
-        SELECT id, fornitore_nome, fornitore_piva, data_fattura, totale_fattura, numero_fattura, xml_hash
+        SELECT id, fornitore_nome, fornitore_piva, data_fattura, totale_fattura, numero_fattura, xml_hash,
+               COALESCE(sconto_merce, 0) AS sconto_merce
         FROM fe_fatture
         WHERE COALESCE(fonte, 'xml') = 'fic'
     """)
@@ -794,12 +814,12 @@ def merge_duplicati():
             FROM fe_fatture
             WHERE fornitore_piva = ?
               AND data_fattura = ?
-              AND ABS(totale_fattura - ?) < 0.02
+              AND ABS(totale_fattura + COALESCE(sconto_merce, 0) - ?) < 0.02
               AND COALESCE(fonte, 'xml') = 'xml'
               AND xml_hash IS NOT NULL
               AND id != ?
             LIMIT 1
-        """, (piva, data, totale, fic_id))
+        """, (piva, data, round(totale + (fic["sconto_merce"] or 0), 2), fic_id))
         xml_row = cur.fetchone()
 
         if not xml_row:
@@ -1300,6 +1320,15 @@ def get_fattura_detail(fattura_id: int):
         spalmatura_mesi = None
         spalmatura_data_inizio = None
 
+    # Sconto merce (mig 269): letto a parte, come sopra, per non dipendere dalla view.
+    try:
+        _sm = cur.execute(
+            "SELECT sconto_merce FROM fe_fatture WHERE id = ?", (fattura_id,)
+        ).fetchone()
+        sconto_merce = float(_sm["sconto_merce"] or 0) if _sm else 0.0
+    except sqlite3.OperationalError:
+        sconto_merce = 0.0
+
     # C.2 (2026-05-18): JOIN con categorie/sottocategorie per editor inline
     # nel tab CE. Espone categoria_id, sottocategoria_id, *_nome, categoria_auto
     # (per distinguere assegnata da utente vs ereditata da fornitore).
@@ -1440,6 +1469,9 @@ def get_fattura_detail(fattura_id: int):
         # C1 / G.3.2: spalmatura competenza su N mesi (priorità su competenza_anno_mese)
         "spalmatura_mesi": spalmatura_mesi,
         "spalmatura_data_inizio": spalmatura_data_inizio,
+        # Mig 269: merce a titolo di sconto, già tolta da totale_fattura e imponibile_totale.
+        # Totale del documento = totale_fattura + sconto_merce.
+        "sconto_merce": sconto_merce,
         # C.2 / Tab CE: aggregazione categorie + flag escluso_acquisti
         "categoria_aggregata": categoria_aggregata,
         "escluso_acquisti": escluso_acquisti,

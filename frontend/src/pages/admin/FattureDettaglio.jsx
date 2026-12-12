@@ -717,6 +717,14 @@ const FattureDettaglio = forwardRef(function FattureDettaglio(
               <div className={`text-lg md:text-xl font-bold ${ggClass}`}>{ggLabel}</div>
             </div>
           </div>
+
+          {/* Sconto merce (mig 269): il totale qui sopra è quello da pagare */}
+          {Number(fattura.sconto_merce) > 0 && (
+            <div className="mt-2 text-xs text-neutral-600 bg-brand-cream border border-neutral-200 rounded-lg px-3 py-2">
+              🎁 Sconto merce (omaggi) <span className="font-semibold tabular-nums">€ {fmt(fattura.sconto_merce)}</span>: non va pagato ed è già tolto dal totale.
+              Totale del documento <span className="font-semibold tabular-nums">€ {fmt(Number(fattura.totale_fattura || 0) + Number(fattura.sconto_merce))}</span>.
+            </div>
+          )}
         </div>
 
         {/* ═══════════ TAB BAR ═══════════ */}

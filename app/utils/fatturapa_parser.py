@@ -1,4 +1,4 @@
-# @version: v1.0-fatturapa-parser
+# @version: v1.1-fatturapa-parser
 # -*- coding: utf-8 -*-
 """
 Parser FatturaPA (tracciato SDI) — utility riusabile.
@@ -36,10 +36,17 @@ Pubbliche:
                "prezzo_totale": float | None,
                "aliquota_iva": float | None,
                "sconto_percentuale": float | None,
+               "tipo_cessione": str,   # TipoCessionePrestazione: SC/PR/AB/AC o ""
+               "natura": str,          # Natura IVA (N1, N2.2, ...) o ""
              },
              ...
           ],
+          # v1.1 (2026-12-11) — sconto merce
+          "sconto_merce": float,                       # somma righe SC + N1 con importo > 0
+          "importo_pagamento_totale": float | None,    # somma degli ImportoPagamento, None se assenti
         }
+  - sconto_merce_applicabile(parsed: dict) -> float
+      Quanto dello sconto merce va tolto dal totale da pagare (0 se non torna).
 
 Il parser è volutamente tollerante: ogni campo puo' essere assente
 senza far fallire l'intera estrazione (la fattura sara' restituita
@@ -346,7 +353,30 @@ def parse_fatturapa(data: bytes) -> dict[str, Any]:
                 "prezzo_totale": prezzo_totale,
                 "aliquota_iva": aliquota_iva,
                 "sconto_percentuale": sconto_pct,
+                "tipo_cessione": _text(dl, "TipoCessionePrestazione").strip().upper(),
+                "natura": _text(dl, "Natura").strip().upper(),
             })
+
+    # ── SCONTO MERCE (v1.1) ──────────────────────────────────
+    # Merce data a titolo di sconto (art. 15 c.1 n.2 DPR 633/72): la riga ha
+    # TipoCessionePrestazione = SC, Natura N1 e un valore positivo. Sta nel
+    # totale del documento ma NON va pagata. Le altre righe «escluse art. 15»
+    # (diritti anticipati, interessi, bolli) non hanno SC e sono dovute.
+    sconto_merce = round(sum(
+        (r["prezzo_totale"] or 0)
+        for r in righe
+        if r["tipo_cessione"] == "SC"
+        and r["natura"].startswith("N1")
+        and (r["prezzo_totale"] or 0) > 0
+    ), 2)
+
+    # ── PAGAMENTO: somma di tutti gli ImportoPagamento ───────
+    importo_pagamento_totale: Optional[float] = None
+    for dp in body.findall("DatiPagamento"):
+        for det in dp.findall("DettaglioPagamento"):
+            imp = _f(_text(det, "ImportoPagamento"))
+            if imp is not None:
+                importo_pagamento_totale = round((importo_pagamento_totale or 0) + imp, 2)
 
     return {
         "numero": numero,
@@ -355,7 +385,41 @@ def parse_fatturapa(data: bytes) -> dict[str, Any]:
         "fornitore_piva": fornitore_piva,
         "fornitore_denominazione": fornitore_denom,
         "righe": righe,
+        "sconto_merce": sconto_merce,
+        "importo_pagamento_totale": importo_pagamento_totale,
     }
+
+
+# ─── SCONTO MERCE ───────────────────────────────────────────────
+
+# Scarto ammesso fra due importi che devono coincidere (arrotondamenti al
+# centesimo): lo stesso 0,02 usato dalla deduplica XML/FIC in fe_import.
+TOLLERANZA_CENTESIMI = 0.02
+
+
+def sconto_merce_applicabile(parsed: dict[str, Any]) -> float:
+    """
+    Quanto togliere dal totale da pagare per le righe di sconto merce.
+
+    Regola (Marco, 2026-12-11, caso Salvano 2167): dal totale da pagare si
+    tolgono SOLO le righe di sconto merce (SC + N1), non le altre voci
+    «escluse art. 15», che sono dovute.
+
+    Prudenza: se il fornitore ha scritto quanto vuole (ImportoPagamento) e la
+    cifra NON e' «totale documento meno sconto merce», non si tocca niente
+    (ritorna 0): decide chi guarda la fattura, non il codice.
+    """
+    sconto = round(float(parsed.get("sconto_merce") or 0), 2)
+    if sconto <= 0:
+        return 0.0
+    totale = parsed.get("totale_documento")
+    if totale is not None and sconto >= float(totale):
+        return 0.0
+    pagamento = parsed.get("importo_pagamento_totale")
+    if totale is not None and pagamento is not None:
+        if abs(float(pagamento) - (float(totale) - sconto)) > TOLLERANZA_CENTESIMI:
+            return 0.0
+    return sconto
 
 
 # ─── DOWNLOAD HELPER ────────────────────────────────────────────

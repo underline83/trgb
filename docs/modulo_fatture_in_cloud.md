@@ -141,6 +141,22 @@ Entrambi richiamabili dalla sezione FIC di `FattureImpostazioni.jsx`.
 
 ---
 
+## 8bis. Sconto merce (2026-12-11, mig 269)
+
+Fatture in Cloud dà come lordo (`amount_gross`) e come rata il **totale del documento**, merce a titolo di sconto compresa. Quanto è sconto merce lo dice solo l'XML dello SDI: righe con `TipoCessionePrestazione = SC` e Natura `N1` («Escl. Art. 15 c.1 n.2»). Quella merce non va pagata.
+
+- **Regola (Marco)**: dal totale da pagare si tolgono SOLO le righe di sconto merce. Le altre righe «escluse art. 15» (diritti anticipati, interessi, bolli, danni) sono dovute.
+- **Dove**: `_verifica_sconto_merce` in `fattureincloud_router.py`, chiamata nel dettaglio di ogni fattura e, per l'archivio, nella fase «sconto merce» della sync (25 fatture per giro). Scarica l'XML solo se la fattura ha una riga a IVA zero con un valore.
+- **Prudenza**: se l'XML ha un `ImportoPagamento` e non è «totale meno sconto merce», la fattura resta com'è (`sconto_merce_applicabile` in `app/utils/fatturapa_parser.py`).
+- **Dati**: `fe_fatture.sconto_merce` — NULL non controllata, 0 niente, > 0 già tolto da `totale_fattura` e `imponibile_totale`. Totale del documento = `totale_fattura + sconto_merce`. La fase 1 della sync confronta gli importi FIC con questo conto, altrimenti a ogni giro la fattura tornerebbe al lordo.
+- **Non fa**: non tocca le uscite già pagate né le righe (`fe_righe`).
+
+| Codice | Cosa fa | Dove | Chi | Docs |
+|---|---|---|---|---|
+| C-A-SM1 | Il totale da pagare di una fattura esclude la merce a titolo di sconto; il dettaglio mostra «🎁 Sconto merce» e il totale del documento | `fattureincloud_router.py` `_verifica_sconto_merce`, `fe_import.py` `_process_single_xml`, `FattureDettaglio.jsx` | admin, contabile | ✅ |
+
+---
+
 ## 9. Roadmap
 
 - Decidere il destino della UI warnings (oggi orfana: endpoint live, pagina legacy senza route — §5).

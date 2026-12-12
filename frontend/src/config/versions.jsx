@@ -476,7 +476,10 @@ const MODULE_VERSIONS = {
     //   «Note di credito» nel Riepilogo del dettaglio.
     // v3.5 (2026-11-26): FIC — GET /fic/da-registrare (fatture ferme in «Da registrare», sola lettura) + fix /fic/sync/count.
     // v3.6 (2026-11-26): la sync FIC importa anche le fatture ferme in «Da registrare» (dall'XML, senza aspettare la registrazione su FIC).
-    version: "3.6",
+    // v3.7 (2026-12-11): sconto merce — le righe di merce a titolo di sconto (SC + N1, art. 15 c.1 n.2) non entrano più nel
+    //   totale da pagare né nell'imponibile; il dettaglio fattura lo dice («🎁 Sconto merce») col totale del documento.
+    //   Caso Salvano 2167: 975,44 in scadenzario, dovuti 826,43. Sync FIC (fase «sconto merce») e import XML. Mig 269 (sistema 6.34).
+    version: "3.7",
     label: "Gestione Acquisti",
     status: "stabile",
     color: "green",
@@ -1259,6 +1262,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.34 (2026-12-11): mig 269 — fe_fatture.sconto_merce: la merce a titolo di sconto (righe SC + N1 dell'XML) esce dal totale da pagare e dall'imponibile (fatture 3.7).
     // 6.33 (2026-12-11): mig 268 — allegati delle bozze di posta: tabelle email_bozze_allegati e email_caricamenti (email.sqlite3), email_allegati_service (M.D), connettore 1.33
     // 6.32 (2026-12-11): mig 267 — dipendenti.data_dimissione + dimessi_mesi_buste_paga: l'utente di un dipendente dimesso vede solo le sue buste paga per N mesi, poi non entra (accesso_dimessi.py, in get_current_user).
     // 6.31 (2026-12-11): connettore 1.31 — accessi esterni (un servizio che non è Claude: nome, livello, aree, revoca) e registro di ogni chiamata; tabelle connettore_accessi e connettore_registro al boot, nessuna migrazione. Impostazioni › 🔌 Connettore (solo superadmin): chi è collegato, nuovo accesso, revoca, registro.
@@ -1470,7 +1474,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.33",
+    version: "6.34",
     label: "Sistema",
     status: "stabile",
     color: "green",

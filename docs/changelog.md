@@ -3,6 +3,27 @@
 
 ---
 
+## 2026-12-11 — Fatture 3.7 / sistema 6.34 (mig 269): lo sconto merce esce dal totale da pagare `[core]`
+Marco, 11/12: «abbiamo pagato 149 euro in più a Salvano?». Sì: la fattura 2167 del 28/9 era in scadenzario a 975,44 € ed è stata pagata così il 9/12; 149,01 € erano merce a titolo di sconto (12 Nebbiolo, salvagocce, cavatappi). L'XML del fornitore diceva `ImportoPagamento` 826,43; Fatture in Cloud dà come lordo e come rata il totale del documento e TRGB lo prendeva com'era.
+
+Regola decisa da Marco: dal totale da pagare si tolgono SOLO le righe di sconto merce. Le altre righe «escluse art. 15» (diritti CCIAA anticipati, interessi, diritti di segreteria, danni, emissione effetti) sono dovute e restano: verificato su 54 fatture con righe a IVA zero, Salvano 2167 è l'unica con sconto merce.
+
+### Aggiunto
+- Mig 269: `fe_fatture.sconto_merce` (NULL = non controllata, 0 = niente, > 0 = già tolto). Totale del documento = `totale_fattura + sconto_merce`.
+- `fatturapa_parser.py` 1.1: per ogni riga `tipo_cessione` e `natura`; `sconto_merce` (righe `TipoCessionePrestazione = SC` + Natura `N1` con valore), `importo_pagamento_totale`; `sconto_merce_applicabile()`: se il fornitore scrive un `ImportoPagamento` diverso da «totale meno sconto merce» non si tocca niente.
+- Sync FIC (`fattureincloud_router.py` 3.2): `_verifica_sconto_merce` nel dettaglio di ogni fattura con righe a IVA zero (scarica l'XML allegato); fase «sconto merce» che ricontrolla l'archivio a blocchi di 25 per sync, le più recenti prima; la fase 1 confronta gli importi FIC tenendo conto dello sconto già tolto.
+- Import XML (`fe_import.py` 1.3): stesso calcolo; i confronti con FIC per totale usano il totale del documento.
+- Dettaglio fattura (`FattureDettaglio.jsx`): riga «🎁 Sconto merce … già tolto dal totale. Totale del documento …».
+
+### Cambiato
+- `totale_fattura` e `imponibile_totale` di una fattura con sconto merce sono al netto: scadenzario, riconciliazione banca, avvisi e Conto Economico seguono da soli.
+
+### Non toccato
+- Le uscite già pagate o decise a mano: l'uscita Salvano resta «pagata 975,44» (è quello che è uscito dalla banca). I 149,01 € vanno chiesti a Salvano.
+- Le righe della fattura: la riga omaggio resta col suo valore (statistiche per riga e costo unitario da decidere a parte).
+
+---
+
 ## 2026-12-11 — Clienti 3.62 / sistema 6.33 (mig 268) / connettore 1.33: allegati sulle bozze di posta `[core]`
 Marco, 11/12: una mail a un fornitore con 8 bollette PDF. `posta_bozza` ha fatto la bozza ma non poteva allegare: i file li ha trascinati lui in Mail. Fra quattro strade ha scelto il link di caricamento più i file che TRGB ha già.
 

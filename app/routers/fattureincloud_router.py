@@ -1,4 +1,5 @@
-# @version: v3.1-note-credito (2026-10-02) — sync anche passive_credit_note → TD04 (A.1 fase 1)
+# @version: v3.2-sconto-merce (2026-12-11) — la merce a titolo di sconto (SC + N1) esce dal totale da pagare (mig 269)
+# v3.1-note-credito (2026-10-02) — sync anche passive_credit_note → TD04 (A.1 fase 1)
 # -*- coding: utf-8 -*-
 """
 Router per integrazione Fatture in Cloud API v2.
@@ -250,6 +251,109 @@ def fic_disconnect(current_user: Any = Depends(get_current_user)):
         conn.close()
 
 
+# ── SCONTO MERCE (2026-12-11, mig 269) ─────────────────────────────
+# Fatture in Cloud dà come lordo (amount_gross) e come rata il totale del
+# documento, merce a titolo di sconto compresa. Quanto è sconto merce lo dice
+# solo l'XML dello SDI (righe con TipoCessionePrestazione = SC e Natura N1).
+# Regola di Marco: dal totale da pagare si tolgono SOLO quelle righe.
+# fe_fatture.sconto_merce: NULL = non controllata, 0 = niente, > 0 = già tolto
+# da totale_fattura e imponibile_totale.
+
+# Tetto TECNICO (non una soglia operativa): quante fatture già in archivio la
+# sync ricontrolla per giro. Ogni controllo sono due chiamate (dettaglio FIC +
+# XML): a blocchi la sync non si allunga, e in pochi giri l'archivio è fatto.
+SCONTO_MERCE_VERIFICHE_PER_SYNC = 25
+
+
+def _verifica_sconto_merce(conn, fattura_db_id: int, doc_data: dict) -> Optional[float]:
+    """
+    Controlla se la fattura ha merce a titolo di sconto e porta al netto
+    totale_fattura / imponibile_totale. `doc_data` è il dettaglio FIC
+    (fieldset=detailed).
+
+    Ritorna lo sconto applicato (0 se non ce n'è), None se non si è potuto
+    controllare (XML non scaricabile): la fattura resta «non controllata» e
+    si riprova alla sync dopo.
+    """
+    import logging
+    from app.utils.fatturapa_parser import download_and_parse, sconto_merce_applicabile
+
+    log = logging.getLogger("fattureincloud")
+
+    riga_db = conn.execute(
+        "SELECT sconto_merce FROM fe_fatture WHERE id = ?", (fattura_db_id,)
+    ).fetchone()
+    if riga_db is None:
+        return None
+    salvato = riga_db["sconto_merce"]
+
+    def _a_zero_con_valore(item: dict) -> bool:
+        vat = item.get("vat")
+        aliquota = vat.get("value") if isinstance(vat, dict) else vat
+        try:
+            importo = float(item.get("qty") or 0) * float(item.get("net_price") or 0)
+        except (TypeError, ValueError):
+            importo = 0.0
+        return (not aliquota) and importo > 0
+
+    # Solo le fatture con una riga a IVA zero e un valore possono avere sconto
+    # merce: le altre non si scaricano.
+    candidata = any(_a_zero_con_valore(i) for i in (doc_data.get("items_list") or []))
+    if not candidata and not salvato:
+        return 0.0
+
+    sconto = 0.0
+    if candidata:
+        url = doc_data.get("attachment_url") or ""
+        if doc_data.get("e_invoice") and url:
+            try:
+                parsed = download_and_parse(url, timeout=20)
+            except Exception as e:
+                log.warning(f"[sconto_merce] fattura={fattura_db_id}: XML non letto ({str(e)[:120]})")
+                return None
+            sconto = sconto_merce_applicabile(parsed)
+            if not sconto and (parsed.get("sconto_merce") or 0) > 0:
+                # Righe SC ci sono, ma il fornitore chiede un'altra cifra: non si decide qui.
+                log.warning(
+                    f"[sconto_merce] fattura={fattura_db_id}: righe sconto merce "
+                    f"{parsed.get('sconto_merce')} ma ImportoPagamento "
+                    f"{parsed.get('importo_pagamento_totale')} su totale "
+                    f"{parsed.get('totale_documento')}: lasciata com'è"
+                )
+
+    lordo = float(doc_data.get("amount_gross") or 0)
+    netto_iva = float(doc_data.get("amount_net") or 0)
+    if sconto and (not lordo or sconto >= lordo):
+        return None
+
+    if lordo:
+        conn.execute(
+            """UPDATE fe_fatture SET
+                   sconto_merce = ?,
+                   totale_fattura = ?,
+                   imponibile_totale = CASE WHEN ? > 0 THEN ? ELSE imponibile_totale END,
+                   importo_pagamento = CASE
+                       WHEN ? > 0 AND importo_pagamento IS NOT NULL
+                            AND ABS(importo_pagamento - ?) < 0.01 THEN ?
+                       ELSE importo_pagamento END
+               WHERE id = ?""",
+            (
+                sconto,
+                round(lordo - sconto, 2),
+                netto_iva, round(netto_iva - sconto, 2),
+                sconto, lordo, round(lordo - sconto, 2),
+                fattura_db_id,
+            ),
+        )
+    else:
+        conn.execute(
+            "UPDATE fe_fatture SET sconto_merce = ? WHERE id = ?", (sconto, fattura_db_id)
+        )
+    if sconto:
+        log.info(f"[sconto_merce] fattura={fattura_db_id}: tolti {sconto} dal totale da pagare")
+    return sconto
+
+
 def _fetch_detail_and_righe(conn, token: str, cid: int, fic_id: int, fattura_db_id: int) -> dict:
     """
     Fetcha il dettaglio di un documento da FIC e aggiorna:
@@ -340,6 +444,12 @@ def _fetch_detail_and_righe(conn, token: str, cid: int, fic_id: int, fattura_db_
             WHERE id = ?""",
             (invoice_number, pagato, fic_data_scadenza, fic_importo_pagamento, fattura_db_id),
         )
+
+        # Sconto merce (mig 269): porta al netto totale e imponibile. Non blocca il resto.
+        try:
+            _verifica_sconto_merce(conn, fattura_db_id, doc_data)
+        except Exception as _e:
+            print(f"⚠️ FIC sconto merce fattura={fattura_db_id}: {_e}")
 
         # Se FIC dice che è pagata e cg_uscite non riflette ancora questo stato,
         # propaga su cg_uscite.stato='PAGATO_MANUALE' (banca non riconciliata, è
@@ -816,17 +926,26 @@ def fic_sync(
                         # Controlla se serve aggiornare l'header
                         cur_row = conn.execute(
                             "SELECT fornitore_nome, fornitore_piva, data_fattura, "
-                            "imponibile_totale, iva_totale, totale_fattura, numero_fattura "
+                            "imponibile_totale, iva_totale, totale_fattura, numero_fattura, "
+                            "COALESCE(sconto_merce, 0) AS sconto_merce "
                             "FROM fe_fatture WHERE id = ?", (db_id,)
                         ).fetchone()
+
+                        # Sconto merce (mig 269): in archivio totale e imponibile sono al
+                        # netto dello sconto merce; FIC li dà lordi. Il confronto e la
+                        # riscrittura tengono conto dello sconto già tolto, altrimenti a
+                        # ogni sync la fattura tornerebbe al totale del documento.
+                        _sm = cur_row["sconto_merce"] or 0
+                        amount_net_db = round(amount_net - _sm, 2) if (_sm and amount_net) else amount_net
+                        amount_gross_db = round(amount_gross - _sm, 2) if (_sm and amount_gross) else amount_gross
 
                         header_changed = (
                             cur_row["fornitore_nome"] != fornitore_nome
                             or cur_row["fornitore_piva"] != fornitore_piva
                             or cur_row["data_fattura"] != doc_date
-                            or round(cur_row["imponibile_totale"] or 0, 2) != round(amount_net, 2)
+                            or round(cur_row["imponibile_totale"] or 0, 2) != round(amount_net_db, 2)
                             or round(cur_row["iva_totale"] or 0, 2) != round(amount_vat, 2)
-                            or round(cur_row["totale_fattura"] or 0, 2) != round(amount_gross, 2)
+                            or round(cur_row["totale_fattura"] or 0, 2) != round(amount_gross_db, 2)
                         )
 
                         if is_nc_doc:
@@ -845,7 +964,7 @@ def fic_sync(
                                         data_fattura=?, imponibile_totale=?, iva_totale=?,
                                         totale_fattura=?, valuta=? WHERE fic_id=?""",
                                     (fornitore_nome, fornitore_piva, doc_number, doc_date,
-                                     amount_net, amount_vat, amount_gross, "EUR", fic_id),
+                                     amount_net_db, amount_vat, amount_gross_db, "EUR", fic_id),
                                 )
                             else:
                                 conn.execute(
@@ -854,7 +973,7 @@ def fic_sync(
                                         data_fattura=?, imponibile_totale=?, iva_totale=?,
                                         totale_fattura=?, valuta=? WHERE fic_id=?""",
                                     (fornitore_nome, fornitore_piva, doc_date,
-                                     amount_net, amount_vat, amount_gross, "EUR", fic_id),
+                                     amount_net_db, amount_vat, amount_gross_db, "EUR", fic_id),
                                 )
 
                         # Ri-fetch dettaglio solo se mancano dati o force_detail
@@ -991,6 +1110,42 @@ def fic_sync(
                 conn.commit()
 
         conn.commit()
+
+        # Fase 2b (2026-12-11, mig 269) — sconto merce sulle fatture già in
+        # archivio: quelle mai controllate che hanno una riga a IVA zero con un
+        # valore. A blocchi (SCONTO_MERCE_VERIFICHE_PER_SYNC), le più recenti
+        # prima. Un errore qui non fa fallire la sync.
+        try:
+            _sync_progress["phase"] = "sconto_merce"
+            da_verificare = conn.execute(
+                """
+                SELECT f.id, f.fic_id
+                FROM fe_fatture f
+                WHERE f.fic_id IS NOT NULL
+                  AND f.sconto_merce IS NULL
+                  AND COALESCE(f.tipo_documento, 'TD01') != 'TD04'
+                  AND EXISTS (
+                      SELECT 1 FROM fe_righe r
+                      WHERE r.fattura_id = f.id
+                        AND COALESCE(r.aliquota_iva, 0) = 0
+                        AND COALESCE(r.prezzo_totale, 0) > 0)
+                ORDER BY f.data_fattura DESC
+                LIMIT ?
+                """,
+                (SCONTO_MERCE_VERIFICHE_PER_SYNC,),
+            ).fetchall()
+            for riga in da_verificare:
+                try:
+                    det = fic_get(token, f"/c/{cid}/received_documents/{riga['fic_id']}", {
+                        "fieldset": "detailed",
+                    })
+                    _verifica_sconto_merce(conn, riga["id"], det.get("data", {}) or {})
+                except Exception as e:
+                    error_details.append(f"Sconto merce fic_id={riga['fic_id']}: {str(e)[:160]}")
+            conn.commit()
+        except Exception as e:
+            error_details.append(f"Sconto merce: {str(e)[:200]}")
+            print(f"⚠️ FIC sconto merce: {e}")
 
         # Fase 3 (2026-11-26) — «Da registrare»: le fatture arrivate dallo SDI
         # e non ancora registrate fra le Spese di FIC. Dopo le fasi 1-2, così
