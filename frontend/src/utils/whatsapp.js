@@ -1,4 +1,4 @@
-// @version: v1.0-whatsapp-composer
+// @version: v1.1 — openWhatsAppShare / buildWaShareLink: messaggio pronto senza destinatario (2026-12-12); v1.0-whatsapp-composer
 // Mattone M.C — Utility centralizzata WhatsApp
 //
 // PUNTO UNICO per generare link wa.me e comporre messaggi.
@@ -96,6 +96,25 @@ export function buildWaLink(telefono, testo = "", vars = null) {
  */
 export function openWhatsApp(telefono, testo = "", vars = null) {
   const url = buildWaLink(telefono, testo, vars);
+  if (!url) return false;
+  window.open(url, "_blank", "noopener");
+  return true;
+}
+
+
+/**
+ * Apre WhatsApp col messaggio pronto e SENZA destinatario: la chat (es. il gruppo dello staff) si sceglie lì.
+ * Serve quando il messaggio non va a un numero solo (2026-12-12).
+ *
+ * @param {string} testo — messaggio
+ * @returns {boolean}
+ */
+export function buildWaShareLink(testo = "") {
+  return testo ? `https://wa.me/?text=${encodeURIComponent(testo)}` : null;
+}
+
+export function openWhatsAppShare(testo = "") {
+  const url = buildWaShareLink(testo);
   if (!url) return false;
   window.open(url, "_blank", "noopener");
   return true;

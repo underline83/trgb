@@ -857,6 +857,8 @@ const MODULE_VERSIONS = {
   },
   prenotazioni: {
     // 2.87 (2026-12-12): il menù messo a mano esce con la grafica del «Menù dell'evento» (riquadro verde, «Menù Nome — prezzo a persona», piatti col pallino).
+    //   In Servizio, sulle prenotazioni con un menù, tastino «messaggio WhatsApp per lo staff»: giorno, ora, tavolo, nome, persone, occasione,
+    //   allergie, menù, note. WhatsApp si apre senza destinatario (M.C openWhatsAppShare), la chat si sceglie lì.
     // 2.86 (2026-12-12): nel form «Menù» negli altri dettagli — da un menù della libreria dei preventivi o scritto nuovo (nome, prezzo a persona,
     //   piatti; sulla prenotazione resta una copia, mig 270, GET /prenotazioni/menu-libreria/, campo `menu` su POST e PUT); riquadro del menù in
     //   Servizio ed Elenco. Sul cliente scelto «✏️ Scheda»: apre la scheda cliente sopra il form (aggiunte e correzioni), con l'email in vista.

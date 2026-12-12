@@ -3,6 +3,15 @@
 
 ---
 
+## 2026-12-12 — Prenotazioni 2.87: messaggio WhatsApp per lo staff dal tavolo `[core]`
+Marco: «aggiungimi un tastino che crea il messaggio WA per lo staff con il menu e gli eventuali dettagli importanti di quel tavolo».
+
+### Aggiunto
+- `PrenotazioniServizio.jsx` 1.33: sulle prenotazioni con un menù, tastino fra le azioni che apre WhatsApp col messaggio pronto (giorno, ora, tavolo, nome, persone, occasione, allergie e restrizioni, seggioloni, menù, nota staff, richiesta del cliente). Senza destinatario: la chat si sceglie in WhatsApp.
+- `components/menuPrenotazione.js`: `messaggioStaff`, `menuDellaPrenotazione`. M.C `utils/whatsapp.js` 1.1: `openWhatsAppShare` / `buildWaShareLink`.
+- Il menù messo a mano esce con la grafica del «Menù dell'evento»; menù nuovo salvabile in libreria (v. sotto).
+- NON provato nel browser.
+
 ## 2026-12-12 — Prenotazioni 2.86 / sistema 6.35 (mig 270): menù sulla prenotazione e scheda cliente dal form `[core]`
 Marco, dal form «Modifica prenotazione»: «aggiungi un modo per mettere un menu; magari leggendo sia tra i template dei preventivi che farlo nuovo» e «sempre da lì, dammi modo di raggiungere la scheda cliente, magari per fare delle aggiunte (mail) o correzioni».
 

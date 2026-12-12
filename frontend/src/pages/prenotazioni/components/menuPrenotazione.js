@@ -20,3 +20,30 @@ export function testoMenuPrenotazione(p) {
   });
   return [`${nome}${p.menu_prezzo ? ` — ${p.menu_prezzo} a persona` : ""}`, ...piatti].join("\n");
 }
+
+// Il menù di una prenotazione, da qualunque parte arrivi: preventivo confermato (menu_evento) o messo a mano.
+export function menuDellaPrenotazione(p) {
+  return String(p?.menu_evento || "").trim() || testoMenuPrenotazione(p);
+}
+
+// Messaggio WhatsApp per lo staff (Marco 2026-12-12): il menù e i dettagli importanti di quel tavolo.
+// Solo righe che hanno qualcosa da dire. Il grassetto è quello di WhatsApp (*…*).
+export function messaggioStaff(p) {
+  const d = new Date(`${p.data_pasto}T12:00:00`);
+  const giorno = Number.isNaN(d.getTime()) ? p.data_pasto : d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "short" });
+  const nome = p.persona_nome || [p.nome, p.cognome].filter(Boolean).join(" ") || "Senza nome";
+  const allergie = [p.allergie_segnalate, p.allergie, p.restrizioni_dietetiche].map((x) => String(x || "").trim()).filter(Boolean);
+  const menu = menuDellaPrenotazione(p);
+  const righe = [
+    `*${giorno} · ore ${String(p.ora_pasto || "").slice(0, 5)}${p.tavolo ? ` · tavolo ${String(p.tavolo).replace(/,/g, "+")}` : ""}*`,
+    `${nome} · ${p.pax} persone`,
+    p.occasione ? `🎉 ${p.occasione}` : "",
+    allergie.length ? `⚠️ *Allergie / restrizioni:* ${[...new Set(allergie)].join(" · ")}` : "",
+    p.seggioloni ? `Seggioloni: ${p.seggioloni}` : "",
+    p.tavolo_esterno === 1 ? "Tavolo esterno" : "",
+    menu ? `\n🍽️ ${menu}` : "",
+    p.nota_ristorante ? `\n📝 ${String(p.nota_ristorante).trim()}` : "",
+    p.nota_cliente ? `💬 Richiesta del cliente: ${String(p.nota_cliente).trim()}` : "",
+  ];
+  return righe.filter(Boolean).join("\n");
+}
