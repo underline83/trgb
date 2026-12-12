@@ -16,6 +16,7 @@ import EtichetteCliente from "./components/EtichetteCliente";
 import CanaleBadge from "./components/CanaleBadge";
 import { inseritaQuando, inseritaDa } from "./components/inserita";
 import ClientiScheda from "../clienti/ClientiScheda";
+import { testoMenuPrenotazione } from "./components/menuPrenotazione";
 import usePrenotazioniStati, { azioneStato } from "./components/statiPrenotazioni";
 import GiroStato, { passoDi, fuoriGiro, PASSI_STATI } from "./components/GiroStato";
 import TestataGiorno, { TastoTestata, TastoNuova } from "./components/Testata";
@@ -609,9 +610,9 @@ export default function PrenotazioniServizio({ soloMappa = false }) {
                     <strong className="block text-[13px] mb-0.5">Menù dell'evento</strong>{p.menu_evento}
                   </div>
                 )}
-                {sel && p.menu_nome && (p.menu_testo || p.menu_prezzo) && (
-                  <div className="px-2.5 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs whitespace-pre-line">
-                    <strong className="block text-[13px] mb-0.5">Menù {p.menu_nome}{p.menu_prezzo ? ` — ${p.menu_prezzo} a persona` : ""}</strong>{p.menu_testo}
+                {sel && !p.menu_evento && testoMenuPrenotazione(p) && (
+                  <div className="px-2.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs whitespace-pre-line">
+                    <strong className="block text-[13px] mb-0.5">Menù</strong>{testoMenuPrenotazione(p)}
                   </div>
                 )}
                 {sel && (p.nota_ristorante || p.nota_cliente) && (

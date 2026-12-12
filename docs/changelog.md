@@ -12,11 +12,12 @@ Marco, dal form «Modifica prenotazione»: «aggiungi un modo per mettere un men
 - `prenotazioni_router.py`: `GET /prenotazioni/menu-libreria/`; campo `menu` {template_id, nome, prezzo, testo} su `POST /` e `PUT /{id}` (assente = non si tocca, nome vuoto = tolto); il Planning risponde anche `menu_template_id`, `menu_testo`, `menu_prezzo`.
 - `PrenotazioniForm.jsx` 2.12: «Menù» negli altri dettagli (tendina della libreria o «Nuovo, lo scrivo io», poi nome, prezzo, piatti: è una copia, si ritocca); «✏️ Scheda» sul cliente scelto apre `ClientiScheda` sopra il form e alla chiusura rilegge nome, telefono, email; sotto il nome l'email o «manca l'email».
 - `PrenotazioniServizio.jsx`, `PrenotazioniPlanning.jsx`: riquadro del menù (nome, prezzo, piatti) nella prenotazione aperta.
+- Ritocco (stesso giorno, Marco: «fallo uscire con la stessa grafica dell'altro menu»): il riquadro è quello verde del «Menù dell'evento» — titolo «Menù», riga «Menù Nome — prezzo a persona», piatti col pallino, portate non scritte, niente «Menù Menù» (`components/menuPrenotazione.js`).
 - `prenotazioni_sito_service.py`: nell'email al cliente il prezzo scritto sulla prenotazione vince su quello di libreria.
 
 ### Limiti noti
 - Su una prenotazione NUOVA il menù a mano si scrive dopo l'inserimento: la nota mandata a TheFork in quel momento non lo porta (in «Modifica» TheFork non riceve comunque le note).
-- Il menù nuovo resta sulla prenotazione: non entra nella libreria dei preventivi.
+- «Salvalo anche nella libreria dei menù» (spunta, solo admin come la libreria): il menù nuovo diventa un menù della libreria (`salva_in_libreria`: prezzo a corpo dal numero scritto, righe TUTTE MAIUSCOLE = portata) e la prenotazione ci si lega. Senza spunta resta solo sulla prenotazione.
 
 ### Verificato / NON verificato
 - Python compilato; scrittura e cancellazione del menù provate su un DB finto; la libreria vera letta (12 menù coi piatti); JSX dei tre file passato al parser. NON provato nel browser.

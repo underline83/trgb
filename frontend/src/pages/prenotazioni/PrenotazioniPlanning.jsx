@@ -17,6 +17,7 @@ import TestataGiorno, { TastoTestata, TastoNuova } from "./components/Testata";
 import FasceTurno from "./components/FasceTurno";
 import Tooltip from "../../components/Tooltip";
 import ClientiScheda from "../clienti/ClientiScheda";
+import { testoMenuPrenotazione } from "./components/menuPrenotazione";
 import { Stelle, SegmentoPill } from "../clienti/ProfiloCliente";
 import { Btn } from "../../components/ui";
 import useModuleAccess from "../../hooks/useModuleAccess";
@@ -169,9 +170,9 @@ function DettaglioPrenotazione({ pren, onStatoChange, onGiro, onRiconferma, onUn
             🍽️ <b>Evento confermato</b>{"\n"}{pren.menu_evento}
           </div>
         )}
-        {pren.menu_nome && (pren.menu_testo || pren.menu_prezzo) && (
-          <div className="mt-1 p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 whitespace-pre-line">
-            🍽️ <b>Menù {pren.menu_nome}{pren.menu_prezzo ? ` — ${pren.menu_prezzo} a persona` : ""}</b>{pren.menu_testo ? `\n${pren.menu_testo}` : ""}
+        {!pren.menu_evento && testoMenuPrenotazione(pren) && (
+          <div className="mt-1 p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 whitespace-pre-line">
+            🍽️ <b>Menù</b>{"\n"}{testoMenuPrenotazione(pren)}
           </div>
         )}
         {pren.degustazione && <div>🍷 Degustazione: {pren.degustazione}</div>}

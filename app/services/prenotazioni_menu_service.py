@@ -1,4 +1,4 @@
-# @version: v1.1 (2026-12-12) — il menù messo a mano su una prenotazione: dalla libreria o scritto nuovo (mig 270); v1.0 (2026-11-29) — menù particolari per data e turno (mig 259)
+# @version: v1.1 (2026-12-12) — il menù messo a mano su una prenotazione: dalla libreria o scritto nuovo (mig 270), il nuovo può entrare in libreria; v1.0 (2026-11-29) — menù particolari per data e turno (mig 259)
 # -*- coding: utf-8 -*-
 """
 Menù particolari — Modulo: prenotazioni — [core]
@@ -172,6 +172,37 @@ def libreria_per_form() -> List[Dict[str, Any]]:
         return out
     except Exception:  # noqa: BLE001
         return []
+
+
+def righe_da_testo(testo: Optional[str]) -> List[Dict[str, Any]]:
+    """Il contrario di testo_piatti: una riga TUTTA MAIUSCOLA è la portata, le altre sono i piatti."""
+    righe: List[Dict[str, Any]] = []
+    cat = None
+    for r in (testo or "").splitlines():
+        r = r.strip()
+        if not r:
+            continue
+        if r == r.upper() and any(ch.isalpha() for ch in r):
+            cat = r.capitalize()
+            continue
+        righe.append({"name": r, "category_name": cat, "price": 0})
+    return righe
+
+
+def salva_in_libreria(menu: Dict[str, Any]) -> Optional[int]:
+    """Il menù scritto nuovo entra anche nella libreria dei preventivi (Marco 2026-12-12: «se li salvasse, ci sta»).
+    Ritorna l'id del menù di libreria. Apre la sua connessione: chiamarla PRIMA di scrivere sulla prenotazione."""
+    import re
+    from app.services import menu_templates_service
+    nome = (menu.get("nome") or "").strip()
+    if not nome:
+        return None
+    m = re.search(r"\d+(?:[.,]\d+)?", menu.get("prezzo") or "")
+    prezzo_n = float(m.group(0).replace(",", ".")) if m else 0.0
+    t = menu_templates_service.crea_template(
+        {"nome": nome, "prezzo_persona": prezzo_n, "pricing_mode": "corpo", "prezzo_corpo": prezzo_n},
+        righe=righe_da_testo(menu.get("testo")))
+    return int(t["id"]) if t else None
 
 
 def _colonne_menu(conn) -> bool:

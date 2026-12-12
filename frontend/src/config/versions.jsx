@@ -856,6 +856,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   prenotazioni: {
+    // 2.87 (2026-12-12): il menù messo a mano esce con la grafica del «Menù dell'evento» (riquadro verde, «Menù Nome — prezzo a persona», piatti col pallino).
     // 2.86 (2026-12-12): nel form «Menù» negli altri dettagli — da un menù della libreria dei preventivi o scritto nuovo (nome, prezzo a persona,
     //   piatti; sulla prenotazione resta una copia, mig 270, GET /prenotazioni/menu-libreria/, campo `menu` su POST e PUT); riquadro del menù in
     //   Servizio ed Elenco. Sul cliente scelto «✏️ Scheda»: apre la scheda cliente sopra il form (aggiunte e correzioni), con l'email in vista.
@@ -1081,7 +1082,7 @@ const MODULE_VERSIONS = {
     // 2.84 (2026-12-08): Elenco — a riga aperta, in «Dettagli», la stessa riga «Arrivata oggi alle 10:32 · da TheFork» di Servizio.
     // 2.85 (2026-12-11): la sala nel form «Nuova prenotazione» è quella di Servizio — una tavolata (unita dalla mappa del turno,
     //   o da una prenotazione presente a quell'ora) è un pezzo solo e si sceglie intera; prima i suoi tavoli finivano sotto quelli spostati.
-    version: "2.86",
+    version: "2.87",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",

@@ -263,6 +263,17 @@ class MenuPrenotazione(BaseModel):
     nome: Optional[str] = Field(default=None, max_length=120)
     prezzo: Optional[str] = Field(default=None, max_length=60)
     testo: Optional[str] = Field(default=None, max_length=4000)
+    salva_libreria: bool = False   # menù nuovo: entra anche nella libreria dei preventivi (solo admin, come la libreria)
+
+
+def _menu_in_libreria(menu: Optional[dict], user: dict) -> None:
+    """Se chiesto, il menù scritto nuovo diventa un menù della libreria e la prenotazione ci si lega.
+    Va chiamata prima di scrivere sulla prenotazione (la libreria apre la sua connessione)."""
+    if not menu or not menu.get("salva_libreria") or menu.get("template_id") or not (menu.get("nome") or "").strip():
+        return
+    verifica_ruoli(user, "admin", cosa="salvare un menù nella libreria")
+    from app.services import prenotazioni_menu_service as menu_srv
+    menu["template_id"] = menu_srv.salva_in_libreria(menu)
 
 
 class PrenotazioneCreate(BaseModel):
@@ -755,6 +766,10 @@ def crea_prenotazione(
     # Menù messo a mano (2026-12-12): dopo l'inserimento, e solo se non c'è già il menù particolare del giorno
     if menu_mano and (menu_mano.get("nome") or "").strip() and not r.get("menu"):
         from app.services import prenotazioni_menu_service as menu_srv
+        try:
+            _menu_in_libreria(menu_mano, user)
+        except Exception as e:  # noqa: BLE001 — la prenotazione c'è già: il menù resta solo su di lei
+            logger.warning("Menù non salvato in libreria: %s", e)
         conn = get_clienti_conn()
         try:
             menu_srv.metti_su_prenotazione(conn, r["id"], menu_mano)
@@ -2573,6 +2588,11 @@ def modifica_prenotazione(
         updates.append("updated_at = datetime('now','localtime')")
         values.append(pren_id)
 
+        menu_mano = None
+        if req.menu is not None:
+            menu_mano = req.menu.model_dump() if hasattr(req.menu, "model_dump") else req.menu.dict()
+            _menu_in_libreria(menu_mano, user)   # prima dell'UPDATE: la libreria scrive con la sua connessione
+
         conn.execute(
             f"UPDATE clienti_prenotazioni SET {', '.join(updates)} WHERE id = ?",
             values,
@@ -2580,7 +2600,7 @@ def modifica_prenotazione(
         if req.menu is not None:   # menù messo a mano: dalla libreria o nuovo; nome vuoto = tolto (2026-12-12)
             from app.services import prenotazioni_menu_service as menu_srv
             try:
-                menu_srv.metti_su_prenotazione(conn, pren_id, req.menu.model_dump() if hasattr(req.menu, "model_dump") else req.menu.dict())
+                menu_srv.metti_su_prenotazione(conn, pren_id, menu_mano)
             except ValueError as e:
                 conn.rollback()
                 raise HTTPException(status_code=400, detail="Il menù scelto non è più in libreria" if str(e) == "menu" else f"Menù non salvato: {e}")
