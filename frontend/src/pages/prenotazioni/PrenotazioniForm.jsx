@@ -1,10 +1,13 @@
-// @version: v2.11 — nella sala a fianco una tavolata si sceglie intera (SalaForm 1.2) (2026-12-11); v2.10 — «Gourmantico» tra le occasioni (2026-12-08); v2.9 — prefisso scritto nel numero (+44, 0044, +0044): la tendina del paese e la lingua lo seguono da sole (2026-12-08); v2.8 — in «Modifica» il menù dell'evento nel suo riquadro (2026-11-29); v2.7 — menù particolare del giorno: si vede e si sceglie (menu_scelta) (2026-11-29); v2.6 — orari del giorno scelto: anche quelli in più di quel giorno della settimana (2026-11-29); v2.5 — «Durata»: anche «Libera entro un'ora che scrivo io» (2026-11-28); v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
+// @version: v2.12 — «Menù» negli altri dettagli: da un menù della libreria dei preventivi o scritto nuovo (nome, prezzo, piatti); «Scheda» sul cliente scelto apre la scheda cliente per aggiunte e correzioni (2026-12-12); v2.11 — nella sala a fianco una tavolata si sceglie intera (SalaForm 1.2) (2026-12-11); v2.10 — «Gourmantico» tra le occasioni (2026-12-08); v2.9 — prefisso scritto nel numero (+44, 0044, +0044): la tendina del paese e la lingua lo seguono da sole (2026-12-08); v2.8 — in «Modifica» il menù dell'evento nel suo riquadro (2026-11-29); v2.7 — menù particolare del giorno: si vede e si sceglie (menu_scelta) (2026-11-29); v2.6 — orari del giorno scelto: anche quelli in più di quel giorno della settimana (2026-11-29); v2.5 — «Durata»: anche «Libera entro un'ora che scrivo io» (2026-11-28); v2.4 — «Durata»: Nessuna limitazione · Primo turno, libera entro le HH:MM · Secondo turno, dalle HH:MM (ora nelle Impostazioni) (2026-11-28); v2.3 — cliente nuovo anche col solo nome (2026-11-28); v2.2 — «+ Nuovo» accanto al campo del cliente, sempre in vista (2026-11-28); v2.1 — sala più larga, niente barra orizzontale sotto la finestra; «Nuovo cliente» con campi più alti e telefono ed email ognuno sulla sua riga (2026-11-28); v2.0 — su iPad e Mac tre zone affiancate (prenotazione · altri dettagli · sala col tavolo da toccare), persone e canale a pastiglie, Pranzo/Cena accanto agli orari, stato e riepilogo in fondo; sul telefono resta in colonna (2026-11-28); v1.13 — canale «Walk-in»: il nome non si chiede, va sulla scheda «Walk-in» (2026-11-28); v1.12-thefork — numero sconosciuto a TRGB ma noto a TheFork: nome, email e prossime prenotazioni da TheFork, «Usa questi dati» (2026-11-28); v1.11 — orari a 6 per riga senza testo che esce dalla casella, seggioloni dentro il riquadro (2026-11-26); v1.10-ordine — «Crea nuovo cliente» porta nei campi quello che era scritto nella ricerca (numero, email o nome); orari in griglia a caselle uguali con «Altro orario» a parte; tavolo a caselle per sala (libero, occupato, bloccato, suggerito; due tocchi = unione) al posto della tendina (2026-11-26); v1.9-thefork — copiato dal form di TheFork Manager: carico su ogni orario (arrivi e coperti in sala), durata sulla singola prenotazione, titolo e lingua del cliente nuovo, «apri WhatsApp con la conferma» al salvataggio (2026-11-26); v1.8-fonte — il form è la fonte: prefisso per paese, scheda riconosciuta da telefono o email mentre scrivi, persone della scheda («chi sta prenotando»), esito verso TheFork (2026-11-26); v1.7-telefono — su iPhone a tutto schermo con titolo e «Salva» sempre a vista, campi a 16 px (Safari non ingrandisce la pagina), orari e ± da pollice (2026-11-24); v1.6-stati — si nasce Confermata, In opzione (con «tenuto fino al») o in Lista d'attesa; in modifica la data dell'opzione (2026-11-13); v1.5-motore — «entra / non entra» col tavolo suggerito dal motore per tavoli, «Usa» lo scrive (anche le unioni) (2026-10-29); v1.4 — stesso form per modificare una prenotazione (prop «prenotazione», PUT) (2026-10-28); v1.3 — defaultCliente: aperto dalla scheda cliente con il cliente già scelto (2026-10-19); v1.2-fasce — slot chiusi/pieni segnati e avviso sulla fascia; v1.1-tavolo-turno — apribile dalla mappa con tavolo e turno già scelti; tavoli bloccati non selezionabili
 // Modulo: prenotazioni
 // Form modale per nuova prenotazione — modulo Prenotazioni TRGB
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import { API_BASE, apiFetch } from "../../config/api";
 import SalaForm from "./components/SalaForm";
 import { SCELTO } from "./components/statiPrenotazioni";
+
+// La scheda cliente è la stessa di Clienti, Planning e Servizio. Caricata al bisogno: lei importa questo form.
+const ClientiScheda = React.lazy(() => import("../clienti/ClientiScheda"));
 
 const CANALI = ["Telefono", "WhatsApp", "Walk-in", "Email", "Altro"];
 // Chi è la persona che prenota per la scheda (facoltativo)
@@ -19,7 +22,7 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
   const modifica = !!prenotazione;
   const P = prenotazione || {};
   const clienteIniziale = modifica && (P.cliente_id || P.nome || P.cognome)
-    ? { id: P.cliente_id, nome: P.nome || "", cognome: P.cognome || "", telefono: P.telefono, visite_totali: P.visite_precedenti }
+    ? { id: P.cliente_id, nome: P.nome || "", cognome: P.cognome || "", telefono: P.telefono, email: P.email, visite_totali: P.visite_precedenti }
     : (defaultCliente || null);
   const [form, setForm] = useState({
     data_pasto: P.data_pasto || defaultData || new Date().toISOString().slice(0, 10),
@@ -49,6 +52,34 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
     tenuto_fino_al: P.tenuto_fino_al || "",
   });
   const [giorniOpzione, setGiorniOpzione] = useState(null);
+  // Menù messo a mano (2026-12-12): da un menù della libreria dei preventivi o scritto nuovo. Sulla prenotazione resta una copia.
+  const menuIniziale = { template_id: P.menu_template_id || null, nome: P.menu_nome || "", prezzo: P.menu_prezzo || "", testo: P.menu_testo || "" };
+  const [menu, setMenu] = useState(menuIniziale);
+  const [menuAperto, setMenuAperto] = useState(!!P.menu_nome);
+  const [menuLibreria, setMenuLibreria] = useState(null);
+  useEffect(() => {
+    if (!menuAperto || menuLibreria) return;
+    apiFetch(`${API_BASE}/prenotazioni/menu-libreria/`)
+      .then((r) => (r.ok ? r.json() : { menu: [] }))
+      .then((d) => setMenuLibreria(d.menu || []))
+      .catch(() => setMenuLibreria([]));
+  }, [menuAperto]); // eslint-disable-line react-hooks/exhaustive-deps
+  const menuCambiato = JSON.stringify(menu) !== JSON.stringify(menuIniziale);
+  const [schedaCliente, setSchedaCliente] = useState(null);   // id del cliente con la scheda aperta sopra il form
+  const chiudiSchedaCliente = () => {
+    const id = schedaCliente;
+    setSchedaCliente(null);
+    // Quello che è stato corretto sulla scheda (nome, telefono, email) torna nel riquadro del cliente
+    apiFetch(`${API_BASE}/clienti/${id}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const c = d && (d.cliente || d);
+        if (c && c.id) setSelectedCliente((prima) => (prima && prima.id === c.id
+          ? { ...prima, nome: c.nome || "", cognome: c.cognome || "", telefono: c.telefono, email: c.email, allergie: c.allergie, restrizioni_dietetiche: c.restrizioni_dietetiche }
+          : prima));
+      })
+      .catch(() => {});
+  };
   const [fineManuale, setFineManuale] = useState(false);   // «Durata»: l'ora di fine la scrivo io
   const [secondoTurno, setSecondoTurno] = useState("");   // cena: «HH:MM» in cui il primo turno libera e comincia il secondo
 
@@ -387,6 +418,10 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
       alert("Scegli un cliente, oppure tocca «+ Nuovo» e scrivi almeno il nome o il cognome.");
       return;
     }
+    if (menuAperto && !menu.nome.trim() && (menu.testo.trim() || menu.prezzo.trim())) {
+      alert("Dai un nome al menù (oppure tocca «Togli il menù»).");
+      return;
+    }
     setSubmitting(true);
     // La finestra di WhatsApp si apre subito (prima delle chiamate), altrimenti il browser la blocca
     const finestraWa = !modifica && mandaConferma ? window.open("", "_blank") : null;
@@ -403,12 +438,14 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
               ...((form.durata_min || "") !== (P.durata_min || "") ? { durata_min: Number(form.durata_min) || 0 } : {}),
               ...(form.cliente_id && form.cliente_id !== P.cliente_id ? { cliente_id: form.cliente_id } : {}),
               ...(P.stato === "OPTION" && (form.tenuto_fino_al || "") !== (P.tenuto_fino_al || "") ? { tenuto_fino_al: form.tenuto_fino_al } : {}),
+              ...(menuCambiato ? { menu } : {}),
             }),
           })
         : await apiFetch(`${API_BASE}/prenotazioni/`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ...form, durata_min: Number(form.durata_min) || null, tenuto_fino_al: form.stato === "OPTION" ? (form.tenuto_fino_al || null) : null }),
+            body: JSON.stringify({ ...form, durata_min: Number(form.durata_min) || null, tenuto_fino_al: form.stato === "OPTION" ? (form.tenuto_fino_al || null) : null,
+              menu: !menuGiorno && menu.nome.trim() ? menu : null }),
           });
       if (r.ok) {
         const d = await r.json().catch(() => ({}));
@@ -687,14 +724,24 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
           <div>
             <label className="block text-xs font-medium text-neutral-600 mb-1">Cliente</label>
             {selectedCliente ? (
-              <div className="flex items-center justify-between bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
-                <div>
+              <div className="flex items-center justify-between gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+                <div className="min-w-0">
                   <span className="font-medium text-indigo-900">{selectedCliente.nome} {selectedCliente.cognome}</span>
                   {selectedCliente.telefono && <span className="ml-2 text-sm text-neutral-500">{selectedCliente.telefono}</span>}
                   {selectedCliente.vip === 1 && <span className="ml-1">⭐</span>}
                   <span className="ml-2 text-xs text-neutral-400">{selectedCliente.visite_totali} visite</span>
+                  {selectedCliente.id && (
+                    <span className={`block text-xs truncate ${selectedCliente.email ? "text-neutral-500" : "text-amber-700"}`}>{selectedCliente.email || "manca l'email"}</span>
+                  )}
                 </div>
-                <button type="button" onClick={resetCliente} className="text-neutral-400 hover:text-red-500">✕</button>
+                <div className="flex items-center gap-1 flex-shrink-0">
+                  {/* Scheda cliente da qui, per aggiunte (email) e correzioni (Marco 2026-12-12) */}
+                  {selectedCliente.id && (
+                    <button type="button" onClick={() => setSchedaCliente(selectedCliente.id)} title="Apri la scheda cliente: aggiunte e correzioni"
+                      className="px-2.5 min-h-[44px] rounded-lg border border-neutral-300 bg-white text-xs font-medium text-neutral-700 hover:bg-neutral-50">✏️ Scheda</button>
+                  )}
+                  <button type="button" onClick={resetCliente} aria-label="Togli il cliente" className="min-w-[32px] min-h-[44px] text-neutral-400 hover:text-red-500">✕</button>
+                </div>
               </div>
             ) : (
               <div className="relative" ref={searchRef}>
@@ -1007,6 +1054,48 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
                 {OCCASIONI.map((o) => <option key={o} value={o}>{o || "— Nessuna —"}</option>)}
               </select>
             </div>
+            {/* Menù messo a mano: dalla libreria dei preventivi o nuovo. Non c'è se il menù arriva da un preventivo
+                confermato (riquadro verde in alto) o se il giorno ha già il suo menù particolare. */}
+            {!(modifica && P.menu_evento) && !(!modifica && menuGiorno) && (
+            <div>
+              <span className="block text-xs font-medium text-neutral-600 mb-1">Menù</span>
+              {!menuAperto ? (
+                <button type="button" onClick={() => setMenuAperto(true)}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-neutral-300 bg-white text-sm text-neutral-700 hover:bg-neutral-50 text-left">🍽️ Metti un menù</button>
+              ) : (
+                <div className="space-y-2 p-2 rounded-lg border border-indigo-200 bg-indigo-50/50">
+                  <select aria-label="Menù dalla libreria"
+                    value={menu.template_id || ""}
+                    onChange={(e) => {
+                      const m = (menuLibreria || []).find((x) => String(x.id) === e.target.value);
+                      if (m) setMenu({ template_id: m.id, nome: m.nome || "", prezzo: m.prezzo_testo || "", testo: m.testo || "" });
+                      else setMenu({ ...menu, template_id: null });
+                    }}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-base sm:text-sm min-h-[44px] bg-white">
+                    <option value="">Nuovo, lo scrivo io</option>
+                    {(menuLibreria || []).map((m) => (
+                      <option key={m.id} value={m.id}>{m.nome}{m.prezzo_testo ? ` · ${m.prezzo_testo}` : ""}{m.stagione ? ` · ${m.stagione}` : ""}</option>
+                    ))}
+                    {menu.template_id && !(menuLibreria || []).some((m) => m.id === menu.template_id) && <option value={menu.template_id}>{menu.nome}</option>}
+                  </select>
+                  <input type="text" aria-label="Nome del menù" placeholder="Nome del menù" maxLength={120}
+                    value={menu.nome} onChange={(e) => setMenu({ ...menu, nome: e.target.value })}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-base sm:text-sm min-h-[44px] bg-white" />
+                  <input type="text" aria-label="Prezzo a persona" placeholder="Prezzo a persona, es. 45 €" maxLength={60}
+                    value={menu.prezzo} onChange={(e) => setMenu({ ...menu, prezzo: e.target.value })}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-base sm:text-sm min-h-[44px] bg-white" />
+                  <textarea aria-label="Piatti del menù" placeholder="I piatti, uno per riga" rows={6} maxLength={4000}
+                    value={menu.testo} onChange={(e) => setMenu({ ...menu, testo: e.target.value })}
+                    className="w-full px-3 py-2 border border-neutral-300 rounded-lg text-base sm:text-sm bg-white" />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-neutral-500">È una copia: la libreria non cambia.</span>
+                    <button type="button" onClick={() => { setMenu({ template_id: null, nome: "", prezzo: "", testo: "" }); setMenuAperto(false); }}
+                      className="min-h-[44px] px-2 text-xs font-medium text-red-700 hover:underline">Togli il menù</button>
+                  </div>
+                </div>
+              )}
+            </div>
+            )}
             <div>
               <label className="block text-xs font-medium text-neutral-600 mb-1">Allergie segnalate</label>
               <input
@@ -1107,6 +1196,16 @@ export default function PrenotazioniForm({ defaultData, defaultTavolo, defaultTu
           </div>
         </form>
       </div>
+      {schedaCliente && (
+        <div className="fixed inset-0 z-[70] bg-black/40 flex items-start justify-center p-0 sm:p-4 overflow-y-auto" onClick={chiudiSchedaCliente}>
+          <div className="bg-white w-full sm:max-w-5xl sm:rounded-2xl shadow-xl p-2 sm:p-4" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={chiudiSchedaCliente} className="mb-2 text-sm text-indigo-700 font-medium min-h-[44px]">← Torna alla prenotazione</button>
+            <Suspense fallback={<div className="p-6 text-sm text-neutral-500">Apro la scheda…</div>}>
+              <ClientiScheda clienteId={schedaCliente} embedded onClose={chiudiSchedaCliente} />
+            </Suspense>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

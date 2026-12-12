@@ -3542,7 +3542,8 @@ def stato_import_mensile_paghe(
               `dipendenti_costo_consuntivo` per (anno, mese), 0 altrimenti
       - elab_inail: 1 se esiste la riga sintetica AZIENDA (INAIL) per il mese
       - f24:  numero righe in `f24_versamenti` con `mese_competenza = X` AND `anno_competenza = anno`
-    Schema risposta: {anno, mesi: [{mese, lul, elab, elab_inail, f24}, ...]}
+    Schema risposta: {anno, mesi: [{mese, lul, elab, elab_inail, f24}, ...],
+                      elab_non_abbinati: [{cognome_nome, righe, dal, al}, ...]}
     """
     _require_admin(current_user, "l'import paghe")
     from datetime import date as _date
@@ -3614,7 +3615,28 @@ def stato_import_mensile_paghe(
                 "f24": f24_per_mese.get(m, 0),
             })
 
-        return {"anno": anno, "mesi": mesi}
+        # 2026-12-12: righe ELAB rimaste senza dipendente, di QUALSIASI anno (l'azione
+        # «Abbina o crea i mancanti» lavora su tutte). Serve a far comparire il pulsante
+        # in Impostazioni › Stato import paghe solo quando c'è qualcosa da sistemare.
+        elab_non_abbinati = []
+        if dip_conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name='dipendenti_costo_consuntivo'"
+        ).fetchone() is not None:
+            for r in dip_conn.execute("""
+                SELECT cognome_nome, COUNT(*) AS righe,
+                       MIN(anno * 100 + mese) AS dal, MAX(anno * 100 + mese) AS al
+                FROM dipendenti_costo_consuntivo
+                WHERE dipendente_id IS NULL AND COALESCE(matricola, '') != 'AZIENDA'
+                GROUP BY cognome_nome ORDER BY cognome_nome
+            """).fetchall():
+                elab_non_abbinati.append({
+                    "cognome_nome": r["cognome_nome"], "righe": r["righe"],
+                    "dal": f"{r['dal'] % 100:02d}/{r['dal'] // 100}",
+                    "al": f"{r['al'] % 100:02d}/{r['al'] // 100}",
+                })
+
+        return {"anno": anno, "mesi": mesi, "elab_non_abbinati": elab_non_abbinati}
     finally:
         dip_conn.close()
         fc_conn.close()

@@ -495,6 +495,10 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   dipendenti: {
+    // 2.52 (2026-12-12): Buste Paga — via dalla testata «Re-match dipendenti» e «Crea mancanti» (servono solo quando
+    //   l'ELAB lascia fuori qualcuno): un'azione sola, «Abbina o crea i mancanti» (AbbinaMancantiElab.jsx 1.0), che
+    //   compare nel riepilogo dell'import ELAB se ci sono non abbinati e in Impostazioni › Stato import paghe se
+    //   restano righe orfane di mesi vecchi (stato-import-mensile risponde anche elab_non_abbinati). Nessuna migrazione.
     // 2.51 (2026-12-11): «Vedi come» una persona dimessa mostra quello che vede lei (solo le sue buste paga, stesso blocco
     //   del backend, con la striscia «Torna a me»); se la persona non entra più, «Vedi come» lo dice invece di aprire
     //   tutto. auth_service (_accesso_o_fuori), vedi_come.py, vediCome.js 1.1, App.jsx. Nessuna migrazione.
@@ -565,7 +569,7 @@ const MODULE_VERSIONS = {
     // 2.43 (2026-11-05): calendario .ics — chi lavora in più reparti (Marco:
     //   cucina e sala) ha un abbonamento per reparto (?reparto=CUCINA/SALA), così
     //   sul telefono sono due calendari di due colori. Ferie/permessi nel principale.
-    version: "2.51",
+    version: "2.52",
     label: "Dipendenti",
     status: "stabile",
     color: "green",
@@ -852,6 +856,9 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   prenotazioni: {
+    // 2.86 (2026-12-12): nel form «Menù» negli altri dettagli — da un menù della libreria dei preventivi o scritto nuovo (nome, prezzo a persona,
+    //   piatti; sulla prenotazione resta una copia, mig 270, GET /prenotazioni/menu-libreria/, campo `menu` su POST e PUT); riquadro del menù in
+    //   Servizio ed Elenco. Sul cliente scelto «✏️ Scheda»: apre la scheda cliente sopra il form (aggiunte e correzioni), con l'email in vista.
     // 2.52 (2026-11-26): la riga in alto è identica in Servizio, Elenco e Mappa — a destra sempre «Servizio / Elenco / Mappa»
     //   e «+ Nuova prenotazione» (tasto unico TastoNuova, c'è anche in Mappa), gli attrezzi della Mappa nella riga sotto;
     //   sul telefono gli orari della scheda Mappa sono un elenco a tendina.
@@ -1074,7 +1081,7 @@ const MODULE_VERSIONS = {
     // 2.84 (2026-12-08): Elenco — a riga aperta, in «Dettagli», la stessa riga «Arrivata oggi alle 10:32 · da TheFork» di Servizio.
     // 2.85 (2026-12-11): la sala nel form «Nuova prenotazione» è quella di Servizio — una tavolata (unita dalla mappa del turno,
     //   o da una prenotazione presente a quell'ora) è un pezzo solo e si sceglie intera; prima i suoi tavoli finivano sotto quelli spostati.
-    version: "2.85",
+    version: "2.86",
     label: "Prenotazioni",
     status: "beta",
     color: "blue",
@@ -1262,6 +1269,7 @@ const MODULE_VERSIONS = {
     color: "blue",
   },
   sistema: {
+    // 6.35 (2026-12-12): mig 270 — clienti_prenotazioni.menu_testo / menu_prezzo: il menù messo a mano su una prenotazione (prenotazioni 2.86).
     // 6.34 (2026-12-11): mig 269 — fe_fatture.sconto_merce: la merce a titolo di sconto (righe SC + N1 dell'XML) esce dal totale da pagare e dall'imponibile (fatture 3.7).
     // 6.33 (2026-12-11): mig 268 — allegati delle bozze di posta: tabelle email_bozze_allegati e email_caricamenti (email.sqlite3), email_allegati_service (M.D), connettore 1.33
     // 6.32 (2026-12-11): mig 267 — dipendenti.data_dimissione + dimessi_mesi_buste_paga: l'utente di un dipendente dimesso vede solo le sue buste paga per N mesi, poi non entra (accesso_dimessi.py, in get_current_user).
@@ -1474,7 +1482,7 @@ const MODULE_VERSIONS = {
     // 5.43 (2026-10-04): mig 180 — edizione Menu Carta «Autunno 2026» (ott-nov-dic)
     //   [locale:tregobbi], seed da PDF, traduzioni copiate per le voci invariate;
     //   mig 181 — traduzioni EN/FR/ES/DE/UK delle voci nuove.
-    version: "6.34",
+    version: "6.35",
     label: "Sistema",
     status: "stabile",
     color: "green",

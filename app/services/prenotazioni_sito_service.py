@@ -485,7 +485,14 @@ def invia_email_cliente(pid: int, tipo: str, forza: bool = False) -> Dict[str, A
         ).fetchone():
             return {"saltata": "già inviata"}
         dati_p = dict(p)
-        if dati_p.get("menu_template_id"):   # il prezzo del menù particolare, dalla libreria (2026-11-29)
+        try:   # prezzo scritto a mano sulla prenotazione (mig 270): vince su quello di libreria
+            rp = conn.execute("SELECT menu_prezzo FROM clienti_prenotazioni WHERE id = ?", (pid,)).fetchone()
+            prezzo_mano = (rp["menu_prezzo"] or "").strip() if rp else ""
+        except Exception:  # noqa: BLE001 — colonna non ancora migrata
+            prezzo_mano = ""
+        if prezzo_mano:
+            dati_p["menu_prezzo"] = prezzo_mano
+        elif dati_p.get("menu_template_id"):   # il prezzo del menù particolare, dalla libreria (2026-11-29)
             from app.services import prenotazioni_menu_service as menu_srv
             m = menu_srv._libreria(dati_p["menu_template_id"])
             dati_p["menu_prezzo"] = menu_srv.prezzo_testo(m) if m else None

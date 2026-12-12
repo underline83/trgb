@@ -7,6 +7,7 @@ import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import DipendentiNav from "./DipendentiNav";
 import GestioneReparti from "./GestioneReparti";
+import AbbinaMancantiElab from "./AbbinaMancantiElab";
 import { StatusBadge, EmptyState, Btn } from "../../components/ui";
 import { API_BASE, apiFetch } from "../../config/api";
 
@@ -485,6 +486,28 @@ function StatoImportSection() {
       </div>
 
       {loading && !stato && <div className="text-sm text-neutral-500">Caricamento...</div>}
+
+      {/* Righe ELAB senza dipendente (di qualsiasi anno): l'azione compare solo se ce ne sono */}
+      {stato?.elab_non_abbinati?.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+          <div className="text-sm font-semibold text-amber-900 mb-1">
+            {stato.elab_non_abbinati.length} persone dell'ELAB non sono abbinate a un dipendente
+          </div>
+          <ul className="text-xs text-amber-900 mb-2 space-y-0.5">
+            {stato.elab_non_abbinati.map((o) => (
+              <li key={o.cognome_nome}>
+                {o.cognome_nome} — {o.righe} {o.righe === 1 ? "riga" : "righe"}
+                {o.dal === o.al ? ` (${o.dal})` : ` (${o.dal} → ${o.al})`}
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11px] text-amber-800 mb-2">
+            I loro costi sono nel conto economico ma non sono legati a nessuno in anagrafica.
+            Prima si riprova l'abbinamento; per chi resta fuori si crea un segnaposto, dopo la tua conferma.
+          </p>
+          <AbbinaMancantiElab size="md" onFatto={() => fetchStato(anno)} />
+        </div>
+      )}
 
       {stato?.mesi && (
         <>

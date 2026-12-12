@@ -256,6 +256,15 @@ def _timeline_turno(prenotazioni: List[Dict[str, Any]], config: Dict[str, str], 
 # PYDANTIC MODELS
 # ============================================================
 
+class MenuPrenotazione(BaseModel):
+    """Il menù messo a mano sulla prenotazione (2026-12-12): da un menù della libreria (template_id) o scritto nuovo.
+    Nome vuoto = togli il menù."""
+    template_id: Optional[int] = None
+    nome: Optional[str] = Field(default=None, max_length=120)
+    prezzo: Optional[str] = Field(default=None, max_length=60)
+    testo: Optional[str] = Field(default=None, max_length=4000)
+
+
 class PrenotazioneCreate(BaseModel):
     cliente_id: Optional[int] = None
     data_pasto: str
@@ -290,6 +299,8 @@ class PrenotazioneCreate(BaseModel):
     # 2026-11-30: se c'è, la prenotazione resta solo in TRGB e questo è il perché (lo si legge sul segno
     # «solo TRGB» del Planning). Lo usa la Comanda per i tavoli aperti senza prenotazione.
     solo_trgb: Optional[str] = Field(default=None, max_length=200)
+    # 2026-12-12: menù messo a mano (libreria o nuovo). Se il giorno ha il suo menù particolare e lo si è scelto, vale quello.
+    menu: Optional[MenuPrenotazione] = None
 
 
 class PersonaReq(BaseModel):
@@ -313,6 +324,7 @@ class PrenotazioneUpdate(BaseModel):
     cliente_id: Optional[int] = None
     tenuto_fino_al: Optional[str] = None   # "" = togli la data
     durata_min: Optional[int] = None       # 0 = torna alla regola del turno
+    menu: Optional[MenuPrenotazione] = None   # assente = non si tocca; nome vuoto = si toglie (2026-12-12)
 
 
 class StatoUpdate(BaseModel):
@@ -371,6 +383,7 @@ def get_planning(
                 p.allergie_segnalate, p.tavolo_esterno, p.seggioloni,
                 p.menu_preset, p.degustazione, p.offerta_speciale, p.yums,
                 p.menu_evento, p.preventivo_id, p.motivo_cancellazione, p.menu_nome,
+                p.menu_template_id, p.menu_testo, p.menu_prezzo,
                 p.thefork_booking_id, p.creato_da, p.tenuto_fino_al,
                 p.persona_nome, p.thefork_invio, p.thefork_invio_nota, p.durata_min, p.riconfermata_at,
                 p.nome_ospite, p.cognome_ospite,
@@ -728,6 +741,7 @@ def crea_prenotazione(
     app/services/prenotazioni_inserimento_service.py."""
     from app.services import prenotazioni_inserimento_service as ins
     dati = req.model_dump() if hasattr(req, "model_dump") else req.dict()
+    menu_mano = dati.pop("menu", None)
     dati["tenuto_fino_al"] = _data_ok(req.tenuto_fino_al)
     try:
         r = ins.inserisci(dati, ins.OPERATORE, autore=user.get("username", "staff"))
@@ -738,6 +752,18 @@ def crea_prenotazione(
     except Exception as e:
         logger.exception("Errore creazione prenotazione")
         raise HTTPException(status_code=500, detail=str(e))
+    # Menù messo a mano (2026-12-12): dopo l'inserimento, e solo se non c'è già il menù particolare del giorno
+    if menu_mano and (menu_mano.get("nome") or "").strip() and not r.get("menu"):
+        from app.services import prenotazioni_menu_service as menu_srv
+        conn = get_clienti_conn()
+        try:
+            menu_srv.metti_su_prenotazione(conn, r["id"], menu_mano)
+            conn.commit()
+        except Exception as e:  # noqa: BLE001 — la prenotazione c'è: il menù si rimette da «Modifica»
+            logger.warning("Menù non scritto sulla prenotazione %s: %s", r["id"], e)
+            r["avvisi"] = [*(r.get("avvisi") or []), {"codice": "menu_non_scritto", "testo": "Il menù non è stato scritto: rimettilo da «Modifica»."}]
+        finally:
+            conn.close()
     return {
         "id": r["id"],
         "cliente_id": r["cliente_id"],
@@ -768,6 +794,14 @@ def menu_giorni_elenco(da: Optional[str] = None, user: dict = Depends(get_curren
         return {"giorni": menu_srv.elenco(conn, da or date.today().isoformat()), "libreria": menu_srv.libreria()}
     finally:
         conn.close()
+
+
+@router.get("/menu-libreria/")
+def menu_libreria_per_form(user: dict = Depends(get_current_user)):
+    """I menù della libreria dei preventivi coi piatti in testo: il form li copia sulla prenotazione (2026-12-12)."""
+    verifica_ruoli(user, "admin", "sala", "sommelier", "capo_sala", cosa="i menù per le prenotazioni")
+    from app.services import prenotazioni_menu_service as menu_srv
+    return {"menu": menu_srv.libreria_per_form()}
 
 
 @router.get("/menu-giorni/{data}/{turno}")
@@ -2543,6 +2577,13 @@ def modifica_prenotazione(
             f"UPDATE clienti_prenotazioni SET {', '.join(updates)} WHERE id = ?",
             values,
         )
+        if req.menu is not None:   # menù messo a mano: dalla libreria o nuovo; nome vuoto = tolto (2026-12-12)
+            from app.services import prenotazioni_menu_service as menu_srv
+            try:
+                menu_srv.metti_su_prenotazione(conn, pren_id, req.menu.model_dump() if hasattr(req.menu, "model_dump") else req.menu.dict())
+            except ValueError as e:
+                conn.rollback()
+                raise HTTPException(status_code=400, detail="Il menù scelto non è più in libreria" if str(e) == "menu" else f"Menù non salvato: {e}")
         conn.commit()
         tavoli_srv.dividi_se_meta(conn, pren_id, user.get("username"))
         tavoli_srv.togli_unione_superata(conn, pren_id)   # unione arrivata da TheFork e non più valida

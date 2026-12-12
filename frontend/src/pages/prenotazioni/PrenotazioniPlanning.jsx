@@ -169,6 +169,11 @@ function DettaglioPrenotazione({ pren, onStatoChange, onGiro, onRiconferma, onUn
             🍽️ <b>Evento confermato</b>{"\n"}{pren.menu_evento}
           </div>
         )}
+        {pren.menu_nome && (pren.menu_testo || pren.menu_prezzo) && (
+          <div className="mt-1 p-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-900 whitespace-pre-line">
+            🍽️ <b>Menù {pren.menu_nome}{pren.menu_prezzo ? ` — ${pren.menu_prezzo} a persona` : ""}</b>{pren.menu_testo ? `\n${pren.menu_testo}` : ""}
+          </div>
+        )}
         {pren.degustazione && <div>🍷 Degustazione: {pren.degustazione}</div>}
         {pren.stato === "OPTION" && !pren.preventivo_attesa && (
           <div className="mt-1 p-2 rounded-lg border border-dashed border-amber-300 bg-amber-50 text-amber-900">

@@ -1,10 +1,12 @@
-// @version: v2.6 — i non attivi nei menu (filtro e busta manuale) e chip «non attivo» nell'anteprima PDF (2026-12-11)
+// @version: v2.7 — «Re-match dipendenti» e «Crea mancanti» via dalla testata: un'azione sola nel riepilogo ELAB, solo se serve (2026-12-12)
+// v2.6 — i non attivi nei menu (filtro e busta manuale) e chip «non attivo» nell'anteprima PDF (2026-12-11)
 // v2.5 — chip «✓ letta / non letta»: presa visione del dipendente (mig 198, 2026-10-18)
 // v2.4 — import F24: rate create nello Scadenzario CG (mig 190, 2026-10-16)
 // v2.3-mattoni — M.I primitives (Btn) su CTA header, anteprima, form manuale
 // Buste Paga: lista cedolini, inserimento manuale, upload PDF LUL 2-step (anteprima + conferma)
 // v2.2: bottone WA accanto a PDF per condividere cedolino via WhatsApp (problemi.md C1)
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import AbbinaMancantiElab from "./AbbinaMancantiElab";
 import { useNavigate } from "react-router-dom";
 import { API_BASE, apiFetch } from "../../config/api";
 import Tooltip from "../../components/Tooltip";
@@ -385,79 +387,9 @@ export default function DipendentiBustePaga() {
               {paghePdfUploading ? "Analizzando..." : <>{"\uD83D\uDCD1"} Import ELAB / F24</>}
             </Btn>
           </Tooltip>
-          {/* G.3 Fase E: re-match dipendenti su record costo consuntivo NULL */}
-          <Tooltip label="Riprova ad abbinare i dipendenti rimasti 'non abbinati' negli import ELAB (usa fuzzy match aggiornato e include ex dipendenti).">
-            <Btn variant="chip" tone="violet" size="sm"
-              onClick={async () => {
-                if (!confirm("Riabbinare i dipendenti orfani sui record ELAB gi\u00E0 importati?")) return;
-                try {
-                  const res = await apiFetch(`${API_BASE}/dipendenti/buste-paga/rematch-consuntivo`, {
-                    method: "POST",
-                  });
-                  if (!res.ok) {
-                    const txt = await res.text();
-                    alert(`Errore re-match: ${txt.slice(0, 200)}`);
-                    return;
-                  }
-                  const json = await res.json();
-                  let msg = `Tentati: ${json.tentati}\nAbbinati ora: ${json.abbinati_ora}`;
-                  if (json.ancora_non_abbinati?.length > 0) {
-                    msg += `\n\nAncora non abbinati (${json.ancora_non_abbinati.length}):\n` +
-                           json.ancora_non_abbinati.join(", ");
-                  }
-                  alert(msg);
-                } catch (err) {
-                  alert("Errore di rete");
-                }
-              }}>
-              {"\uD83D\uDD17"} Re-match dipendenti
-            </Btn>
-          </Tooltip>
-          {/* G.3.1c: auto-create placeholder per dipendenti mancanti in anagrafica */}
-          <Tooltip label="Per ogni cognome_nome rimasto orfano nei record ELAB, crea un placeholder in anagrafica (attivo=0, codice DIP-ELAB-<matricola>). Da rivedere e completare a mano poi.">
-            <Btn variant="chip" tone="emerald" size="sm"
-              onClick={async () => {
-                try {
-                  // Prima preview: chiama rematch per vedere chi \u00E8 ancora orfano
-                  const pre = await apiFetch(`${API_BASE}/dipendenti/buste-paga/rematch-consuntivo`, {method: "POST"});
-                  const preJson = pre.ok ? await pre.json() : { ancora_non_abbinati: [] };
-                  const candidati = preJson.ancora_non_abbinati || [];
-                  if (candidati.length === 0) {
-                    alert("Nessun dipendente da auto-creare: tutto gi\u00E0 abbinato.");
-                    return;
-                  }
-                  if (!confirm(
-                    `Sto per creare ${[...new Set(candidati)].length} dipendenti placeholder in anagrafica (attivo=0):\n\n` +
-                    [...new Set(candidati)].join("\n") +
-                    "\n\nProcedere?"
-                  )) return;
-
-                  const res = await apiFetch(`${API_BASE}/dipendenti/buste-paga/auto-create-mancanti`, {
-                    method: "POST",
-                  });
-                  if (!res.ok) {
-                    const txt = await res.text();
-                    alert(`Errore auto-create: ${txt.slice(0, 200)}`);
-                    return;
-                  }
-                  const json = await res.json();
-                  let msg = `Creati: ${json.creati?.length || 0} placeholder\n` +
-                            `Record costo consuntivo collegati: ${json.record_collegati}\n\n`;
-                  if (json.creati?.length > 0) {
-                    msg += "Nuovi dipendenti (rivedi/completa in anagrafica):\n";
-                    json.creati.forEach(c => {
-                      msg += `  \u2022 ${c.codice}: ${c.cognome_nome} (${c.record_collegati} record collegati)\n`;
-                    });
-                  }
-                  alert(msg);
-                  fetchData();  // refresh dropdown filtro + cedolini
-                } catch (err) {
-                  alert("Errore di rete");
-                }
-              }}>
-              {"\uD83C\uDD95"} Crea mancanti
-            </Btn>
-          </Tooltip>
+          {/* 2026-12-12: «Re-match dipendenti» e «Crea mancanti» non stanno più qui. Sono un'azione
+              sola (AbbinaMancantiElab) che compare nel riepilogo dell'import ELAB quando resta fuori
+              qualcuno, e in Impostazioni › Stato import paghe per i mesi vecchi. */}
           <Btn variant="secondary" size="sm" onClick={() => { resetForm(); setShowForm(true); }}>
             + Inserisci Manuale
           </Btn>
@@ -518,6 +450,11 @@ export default function DipendentiBustePaga() {
                     {r.dipendenti_matched} dipendenti abbinati
                     {r.dipendenti_not_matched?.length > 0 && (
                       <span className="text-amber-700"> · {r.dipendenti_not_matched.length} non abbinati: {r.dipendenti_not_matched.join(", ")}</span>
+                    )}
+                    {r.dipendenti_not_matched?.length > 0 && (
+                      <div className="mt-2">
+                        <AbbinaMancantiElab onFatto={() => fetchData()} />
+                      </div>
                     )}
                   </div>
                 )}

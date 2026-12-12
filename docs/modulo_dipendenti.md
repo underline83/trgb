@@ -276,6 +276,9 @@ Decisione di Marco dell'11/12/2026: dimesso un dipendente, il suo utente resta a
 | POST | `/dipendenti/buste-paga/auto-create-mancanti` | Placeholder anagrafica per righe ELAB orfane (`DIP-ELAB-<matricola>`, attivo=0) |
 | POST | `/dipendenti/buste-paga/rematch-consuntivo` | Re-match righe ELAB con `dipendente_id IS NULL` |
 
+> **Dove si usano (2026-12-12):** non più due pulsanti in testata. Un'azione sola, «Abbina o crea i mancanti» (`AbbinaMancantiElab.jsx`): prima il re-match, poi i segnaposto dopo conferma. Compare nel riepilogo dell'import ELAB quando ci sono non abbinati e in Impostazioni › Stato import paghe quando `stato-import-mensile` riporta `elab_non_abbinati`.
+
+
 **Integrazione Scadenzario (CG, cross-DB su foodcost.db):** netto → `cg_uscite` con `tipo_uscita='STIPENDIO'`, `fornitore_nome="Stipendio - {nome cognome}"`, `stato='PROGRAMMATO'` (il vecchio 'DA_PAGARE' è pre-rename mig 114), `periodo_riferimento` in formato `YYYY-MM` (richiesto dal CE). **La scadenza cade nel mese successivo alla competenza**: stipendio di marzo → `giorno_paga` di aprile; se il dipendente non ha `giorno_paga`, vale il setting `giorno_pagamento_stipendi_default` (15, configurabile in Impostazioni → Stipendi).
 
 **UI (`DipendentiBustePaga.jsx` v2.3):** lista per mese, upload con anteprima/conferma, form manuale, carica ELAB/F24.

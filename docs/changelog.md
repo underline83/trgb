@@ -3,6 +3,38 @@
 
 ---
 
+## 2026-12-12 — Prenotazioni 2.86 / sistema 6.35 (mig 270): menù sulla prenotazione e scheda cliente dal form `[core]`
+Marco, dal form «Modifica prenotazione»: «aggiungi un modo per mettere un menu; magari leggendo sia tra i template dei preventivi che farlo nuovo» e «sempre da lì, dammi modo di raggiungere la scheda cliente, magari per fare delle aggiunte (mail) o correzioni».
+
+### Aggiunto
+- Mig 270: `clienti_prenotazioni.menu_testo` / `menu_prezzo` (solo ADD COLUMN). Nome e legame con la libreria restano `menu_nome` / `menu_template_id` (mig 259).
+- `prenotazioni_menu_service.py` 1.1: `libreria_per_form()` (menù della libreria coi piatti in testo), `metti_su_prenotazione()` (scrive o toglie).
+- `prenotazioni_router.py`: `GET /prenotazioni/menu-libreria/`; campo `menu` {template_id, nome, prezzo, testo} su `POST /` e `PUT /{id}` (assente = non si tocca, nome vuoto = tolto); il Planning risponde anche `menu_template_id`, `menu_testo`, `menu_prezzo`.
+- `PrenotazioniForm.jsx` 2.12: «Menù» negli altri dettagli (tendina della libreria o «Nuovo, lo scrivo io», poi nome, prezzo, piatti: è una copia, si ritocca); «✏️ Scheda» sul cliente scelto apre `ClientiScheda` sopra il form e alla chiusura rilegge nome, telefono, email; sotto il nome l'email o «manca l'email».
+- `PrenotazioniServizio.jsx`, `PrenotazioniPlanning.jsx`: riquadro del menù (nome, prezzo, piatti) nella prenotazione aperta.
+- `prenotazioni_sito_service.py`: nell'email al cliente il prezzo scritto sulla prenotazione vince su quello di libreria.
+
+### Limiti noti
+- Su una prenotazione NUOVA il menù a mano si scrive dopo l'inserimento: la nota mandata a TheFork in quel momento non lo porta (in «Modifica» TheFork non riceve comunque le note).
+- Il menù nuovo resta sulla prenotazione: non entra nella libreria dei preventivi.
+
+### Verificato / NON verificato
+- Python compilato; scrittura e cancellazione del menù provate su un DB finto; la libreria vera letta (12 menù coi piatti); JSX dei tre file passato al parser. NON provato nel browser.
+
+## 2026-12-12 — Dipendenti 2.52: «Abbina o crea i mancanti», un'azione sola dove serve `[core]`
+Marco: «sono due pulsanti che ha ancora senso tenere o sono stati superati?». Non superati (nient'altro fa quel lavoro) ma fuori posto: l'import ELAB fa già lo stesso abbinamento, «Crea mancanti» faceva già il re-match prima di creare, e servono solo quando l'ELAB lascia fuori qualcuno. Proposta approvata da Marco il 12/12.
+
+### Cambiato
+- `DipendentiBustePaga.jsx` 2.7: tolti dalla testata «Re-match dipendenti» e «Crea mancanti». Nel riepilogo dell'import ELAB, sotto il file che ha dei «non abbinati», compare «Abbina o crea i mancanti».
+- `DipendentiImpostazioni.jsx`, Stato import paghe: riquadro con le persone dell'ELAB senza dipendente (nome, righe, mesi) e la stessa azione; compare solo se ce ne sono.
+- `dipendenti.py`: `GET /dipendenti/buste-paga/stato-import-mensile` risponde anche `elab_non_abbinati` (di qualsiasi anno). Gli endpoint `rematch-consuntivo` e `auto-create-mancanti` restano come sono.
+
+### Aggiunto
+- `AbbinaMancantiElab.jsx` 1.0: prima riabbina, poi per chi resta fuori chiede conferma con l'elenco e crea i segnaposto.
+
+### Verificato / NON verificato
+- Sintassi dei tre file e la query provata su un DB finto. NON provato nel browser.
+
 ## 2026-12-11 — Fatture 3.7 / sistema 6.34 (mig 269): lo sconto merce esce dal totale da pagare `[core]`
 Marco, 11/12: «abbiamo pagato 149 euro in più a Salvano?». Sì: la fattura 2167 del 28/9 era in scadenzario a 975,44 € ed è stata pagata così il 9/12; 149,01 € erano merce a titolo di sconto (12 Nebbiolo, salvagocce, cavatappi). L'XML del fornitore diceva `ImportoPagamento` 826,43; Fatture in Cloud dà come lordo e come rata il totale del documento e TRGB lo prendeva com'era.
 

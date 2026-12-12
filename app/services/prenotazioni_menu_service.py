@@ -1,4 +1,4 @@
-# @version: v1.0 (2026-11-29) — menù particolari per data e turno (mig 259)
+# @version: v1.1 (2026-12-12) — il menù messo a mano su una prenotazione: dalla libreria o scritto nuovo (mig 270); v1.0 (2026-11-29) — menù particolari per data e turno (mig 259)
 # -*- coding: utf-8 -*-
 """
 Menù particolari — Modulo: prenotazioni — [core]
@@ -136,6 +136,65 @@ def libreria(conn=None) -> List[Dict[str, Any]]:
                 for t in menu_templates_service.lista_templates()]
     except Exception:  # noqa: BLE001
         return []
+
+
+# ── Il menù di UNA prenotazione, messo a mano dal form (2026-12-12, mig 270) ──────────────────────────
+# Marco: «un modo per mettere un menu; magari leggendo sia tra i template dei preventivi che farlo nuovo».
+# Sulla prenotazione resta una copia (nome, prezzo, piatti): si può ritoccare senza cambiare la libreria.
+
+def testo_piatti(menu: Dict[str, Any]) -> str:
+    """I piatti di un menù della libreria in righe di testo, con la portata come titoletto."""
+    righe: List[str] = []
+    ultima = None
+    for r in menu.get("righe") or []:
+        nome = (r.get("name") or "").strip()
+        if not nome:
+            continue
+        cat = (r.get("category_name") or "").strip()
+        if cat and cat != ultima:
+            if righe:
+                righe.append("")
+            righe.append(cat.upper())
+            ultima = cat
+        righe.append(nome)
+    return "\n".join(righe)
+
+
+def libreria_per_form() -> List[Dict[str, Any]]:
+    """I menù della libreria coi piatti già in testo: il form li copia sulla prenotazione."""
+    try:
+        from app.services import menu_templates_service
+        out = []
+        for t in menu_templates_service.lista_templates():
+            m = menu_templates_service.get_template(int(t["id"])) or t
+            out.append({"id": t["id"], "nome": t["nome"], "stagione": t.get("stagione"),
+                        "prezzo_testo": prezzo_testo(m), "testo": testo_piatti(m)})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _colonne_menu(conn) -> bool:
+    return "menu_testo" in {r[1] for r in conn.execute("PRAGMA table_info(clienti_prenotazioni)")}
+
+
+def metti_su_prenotazione(conn, pren_id: int, menu: Optional[Dict[str, Any]]) -> None:
+    """Scrive (o toglie, se manca il nome) il menù sulla prenotazione. Non fa commit.
+    menu = {"template_id", "nome", "prezzo", "testo"}. Solleva ValueError("menu") se il menù di libreria non c'è."""
+    if not _colonne_menu(conn):
+        raise ValueError("migrazione 270 non ancora eseguita")
+    pulito = lambda v: (str(v).strip() or None) if v is not None else None  # noqa: E731
+    nome = pulito((menu or {}).get("nome"))
+    if not nome:
+        conn.execute("UPDATE clienti_prenotazioni SET menu_template_id = NULL, menu_nome = NULL, menu_testo = NULL, "
+                     "menu_prezzo = NULL WHERE id = ?", (int(pren_id),))
+        return
+    tid = menu.get("template_id")
+    if tid and not _libreria(int(tid)):
+        raise ValueError("menu")
+    conn.execute("UPDATE clienti_prenotazioni SET menu_template_id = ?, menu_nome = ?, menu_testo = ?, menu_prezzo = ? "
+                 "WHERE id = ?", (int(tid) if tid else None, nome[:120], pulito(menu.get("testo")),
+                                  (pulito(menu.get("prezzo")) or "")[:60] or None, int(pren_id)))
 
 
 def scelta_valida(info: Optional[Dict[str, Any]], scelta: Optional[str]) -> Optional[str]:
